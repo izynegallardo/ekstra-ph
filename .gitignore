@@ -22,3 +22,8 @@ lerna-debug.log*
 # temp directory
 .temp
 .tmp
+
+ekstra-ph-plan.md
+GEMINI.md
+
+.vscode

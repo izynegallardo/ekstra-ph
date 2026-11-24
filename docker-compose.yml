@@ -1,0 +1,27 @@
+name: ekstra-ph
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: ekstra-postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_D B"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - server-network
+
+volumes:
+  postgres_data:
+
+networks:
+    server-network:
+        driver: bridge

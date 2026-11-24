@@ -1,0 +1,274 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [postgis]
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum AddressType {
+  HOME
+  WORK
+  STORE
+  OTHER
+}
+
+enum Role {
+  CUSTOMER
+  WORKER
+  ADMIN
+}
+
+enum KycStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum TaskStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum EscrowStatus {
+  UNPAID
+  HELD
+  RELEASED
+  REFUNDED
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  SYSTEM
+}
+
+// ─── Lookup / Reference Tables ────────────────────────────────────────────────
+
+model TaskCategory {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  label       String
+  description String?
+  icon        String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tasks Task[]
+
+  @@map("task_categories")
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model Address {
+  id     String  @id @default(uuid())
+  // Optional ownership: null if created as an ad-hoc task location or store
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Custom label & defaults for saved addresses
+  label     String? // e.g. "Bahay", "Tindahan ni Aling Nena", "Office"
+  type      AddressType @default(HOME)
+  isDefault Boolean     @default(false)
+
+  // Specific Philippine Address Fields
+  house_number String? // House #
+  street       String? // Street, Purok, Sitio, Bldg, Unit
+  barangay     String // Required for zone rooms
+  city         String // City or Municipality
+  province     String? // e.g. "Bulacan", "Laguna" (null for NCR)
+  region       String? // e.g. "NCR", "Region III"
+  postalCode   String?
+  landmark     String? // e.g. "Tapat ng 7-Eleven", "Kulay green ang gate"
+
+  // Geospatial coordinates
+  latitude  Float?
+  longitude Float?
+  location  Unsupported("geography(Point,4326)")?
+  createdAt DateTime                              @default(now())
+  updatedAt DateTime                              @updatedAt
+
+  // Relations to Tasks
+  tasksAtAddress Task[] @relation("TaskLocation")
+
+  // Optional if you want explicit errand pickup vs dropoff:
+  // tasksPickup   Task[]                              @relation("TaskPickupLocation")
+  // tasksDropoff  Task[]                              @relation("TaskDropoffLocation")
+  @@index([city, barangay])
+  @@index([userId])
+  @@map("addresses")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  fullName     String
+  phone        String    @unique
+  email        String?   @unique
+  passwordHash String
+  roles        Role[]    @default([CUSTOMER])
+  activeRole   Role      @default(CUSTOMER)
+  kycStatus    KycStatus @default(UNVERIFIED)
+  govIdUrl     String?
+  selfieUrl    String?
+
+  // Worker direct QR & payout info (Grab-style worker QR scan & direct transfer)
+  qrCodeUrl   String? // URL to uploaded personal GCash/Maya/QRPh QR image
+  payoutPhone String? // e.g. "0917XXXXXXX" for direct GCash/Maya transfer
+
+  // Primary barangay & city for quick index/filtering (or derived from default address)
+  primaryBarangay String?
+  primaryCity     String?
+
+  isOnline        Boolean           @default(false)
+  ratingAvg       Float             @default(0.0)
+  ratingCount     Int               @default(0)
+  deletedAt       DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  addresses       Address[]
+  postedTasks     Task[]            @relation("CustomerTasks")
+  acceptedTasks   Task[]            @relation("WorkerTasks")
+  applications    TaskApplication[] @relation("WorkerApplications")
+  messages        Message[]
+  reviewsGiven    Review[]          @relation("ReviewsGiven")
+  reviewsReceived Review[]          @relation("ReviewsReceived")
+  notifications   Notification[]
+
+  @@index([primaryCity, primaryBarangay])
+  @@map("users")
+}
+
+model Task {
+  id                  String            @id @default(uuid())
+  title               String
+  description         String
+  categoryId          String
+  category            TaskCategory      @relation(fields: [categoryId], references: [id])
+  status              TaskStatus        @default(OPEN)
+  budgetCentavos      Int // labor / errand service fee (in centavos: ₱1 = 100 centavos)
+  itemBudgetCentavos  Int? // for Pabili: estimated cost of items to buy
+  pabiliFundingMethod String? // e.g. "CUSTOMER_CASH_FIRST", "WORKER_ABONO", "MERCHANT_PREPAID"
+  paymentMethod       String? // preferred method: "CASH", "DIRECT_QR", "IN_APP_WALLET"
+  addressId           String
+  address             Address           @relation("TaskLocation", fields: [addressId], references: [id])
+  photoUrls           String[]
+  expiresAt           DateTime?
+  assignedAt          DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  customerId          String
+  customer            User              @relation("CustomerTasks", fields: [customerId], references: [id])
+  workerId            String?
+  worker              User?             @relation("WorkerTasks", fields: [workerId], references: [id])
+  applications        TaskApplication[]
+  messages            Message[]
+  payment             Payment?
+  reviews             Review[]
+
+  @@index([status])
+  @@index([categoryId])
+  @@index([customerId])
+  @@index([workerId])
+  @@index([addressId])
+  @@map("tasks")
+}
+
+model TaskApplication {
+  id        String            @id @default(uuid())
+  taskId    String
+  task      Task              @relation(fields: [taskId], references: [id])
+  workerId  String
+  worker    User              @relation("WorkerApplications", fields: [workerId], references: [id])
+  status    ApplicationStatus @default(PENDING)
+  note      String?
+  createdAt DateTime          @default(now())
+
+  @@unique([taskId, workerId])
+  @@index([taskId, status])
+  @@map("task_applications")
+}
+
+model Payment {
+  id                  String       @id @default(uuid())
+  taskId              String       @unique
+  task                Task         @relation(fields: [taskId], references: [id])
+  amountCentavos      Int // total labor/service amount (or escrowed amount)
+  itemReceiptCentavos Int? // for Pabili: verified receipt total of items purchased
+  method              String // e.g. "COD", "DIRECT_QR", "IN_APP_WALLET", "GCASH", "MAYA", "QRPH"
+  escrowStatus        EscrowStatus @default(UNPAID)
+  providerRefId       String?
+  providerPayload     Json?
+  heldAt              DateTime?
+  releasedAt          DateTime?
+  refundedAt          DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  @@index([escrowStatus])
+  @@map("payments")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  taskId     String
+  task       Task     @relation(fields: [taskId], references: [id])
+  reviewerId String
+  reviewer   User     @relation("ReviewsGiven", fields: [reviewerId], references: [id])
+  revieweeId String
+  reviewee   User     @relation("ReviewsReceived", fields: [revieweeId], references: [id])
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@unique([taskId, reviewerId])
+  @@index([revieweeId])
+  @@map("reviews")
+}
+
+model Message {
+  id        String      @id @default(uuid())
+  type      MessageType @default(TEXT)
+  content   String
+  taskId    String
+  task      Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User        @relation(fields: [senderId], references: [id])
+  readAt    DateTime?
+  createdAt DateTime    @default(now())
+
+  @@index([taskId, createdAt])
+  @@map("messages")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String
+  payload   Json
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+  @@map("notifications")
+}
