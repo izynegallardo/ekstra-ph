@@ -15,41 +15,41 @@ export class AuthService {
     private readonly jwtService: JwtService
   ) { }
 
-  async create(createAuthDto: CreateAuthDto) {
+  async create(dto: CreateAuthDto) {
     const existing = await this.db.user.findFirst({
       where: {
-        OR: [{ phone: createAuthDto.phone }, ...(createAuthDto.email ? [{ email: createAuthDto.email }] : [])]
+        OR: [{ phone: dto.phone }, ...(dto.email ? [{ email: dto.email }] : [])]
       }
     })
 
     if (existing) throw new ConflictException('Phone number or email already in use')
 
-    const passwordHash = await argon2.hash(createAuthDto.password)
+    const passwordHash = await argon2.hash(dto.password)
 
-    const roles = createAuthDto.roles && createAuthDto.roles.length > 0
-      ? createAuthDto.roles
+    const roles = dto.roles && dto.roles.length > 0
+      ? dto.roles
       : [Role.CUSTOMER];
     const activeRole = roles[0];
 
     const user = await this.db.user.create({
       data: {
-        fullName: createAuthDto.fullName,
-        phone: createAuthDto.phone,
-        email: createAuthDto.email,
+        fullName: dto.fullName,
+        phone: dto.phone,
+        email: dto.email,
         passwordHash,
-        primaryBarangay: createAuthDto.barangay,
-        primaryCity: createAuthDto.city,
+        primaryBarangay: dto.barangay,
+        primaryCity: dto.city,
         roles,
         activeRole,
         addresses: {
           create: {
-            house_number: createAuthDto.house_number,
-            street: createAuthDto.street,
-            barangay: createAuthDto.barangay,
-            city: createAuthDto.city,
-            province: createAuthDto.province,
-            latitude: createAuthDto.latitude,
-            longitude: createAuthDto.longitude,
+            house_number: dto.house_number,
+            street: dto.street,
+            barangay: dto.barangay,
+            city: dto.city,
+            province: dto.province,
+            latitude: dto.latitude,
+            longitude: dto.longitude,
             isDefault: true,
           },
         },
@@ -93,16 +93,16 @@ export class AuthService {
     return `This action returns a #${id} auth`;
   }
 
-  async login(loginAuthDto: LoginAuthDto) {
+  async login(dto: LoginAuthDto) {
     const user = await this.db.user.findFirst({
       where: {
-        OR: [{ phone: loginAuthDto.identifier }, { email: loginAuthDto.identifier }],
+        OR: [{ phone: dto.identifier }, { email: dto.identifier }],
       },
     });
 
     if (!user) throw new UnauthorizedException('Invalid credentials');
 
-    const isMatch = await argon2.verify(user.passwordHash, loginAuthDto.password);
+    const isMatch = await argon2.verify(user.passwordHash, dto.password);
     if (!isMatch) throw new UnauthorizedException('Invalid credentials');
 
     const token = this.generateToken(user.id, user.phone, user.activeRole);
@@ -112,7 +112,7 @@ export class AuthService {
   }
 
 
-  update(id: number, updateAuthDto: UpdateAuthDto) {
+  update(id: number, dto: UpdateAuthDto) {
     return `This action updates a #${id} auth`;
   }
 

@@ -10,7 +10,6 @@ import { JwtStrategy } from './jwt.strategy.js';
 @Module({
   imports: [
     PassportModule,
-    ConfigModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

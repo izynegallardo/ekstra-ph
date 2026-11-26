@@ -31,12 +31,29 @@ enum KycStatus {
 }
 
 enum TaskStatus {
-  OPEN
-  ASSIGNED
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-  DISPUTED
+  OPEN // Posted by customer, awaiting worker acceptance
+  ASSIGNED // Worker accepted; heading to store or task site
+  PURCHASING // Pabili: worker is at the store purchasing items
+  IN_TRANSIT // Pabili: receipt uploaded, worker en route to customer dropoff
+  ARRIVED // Worker checked in within dropoff/site geofence (10-min timer starts)
+  IN_PROGRESS // Non-Pabili chores: actively performing the work on-site
+  COMPLETED // Handoff/work verified and payment settled
+  NO_SHOW // Customer absent >10 mins after geofenced ARRIVED
+  CANCELLED // Cancelled before completion (expired, out-of-stock, early cancel)
+  DISPUTED // Frozen for admin review (ghosting, wrong item, receipt/payment dispute)
+}
+
+enum FailureReason {
+  EXPIRED // Unaccepted OPEN task timed out
+  CUSTOMER_CANCELLED // Customer cancelled before purchase/start
+  WORKER_CANCELLED // Worker backed out before purchase/start
+  WORKER_TIMEOUT // Worker failed to start/purchase within timeout window
+  WORKER_LATE_GHOSTED // Worker breached ETA + grace buffer / unresponsive
+  ITEM_UNAVAILABLE // Store closed or item out of stock (zero penalty)
+  WRONG_OR_DAMAGED_ITEM // Worker bought wrong/damaged item without approval
+  CUSTOMER_NO_SHOW // Customer absent >10 mins after geofenced ARRIVED
+  CUSTOMER_REFUSED_PAY // Customer refused valid items or lacked cash/QR at handoff
+  OTHER
 }
 
 enum ApplicationStatus {
@@ -50,7 +67,9 @@ enum EscrowStatus {
   UNPAID
   HELD
   RELEASED
+  PARTIALLY_REFUNDED
   REFUNDED
+  FROZEN // Held during DISPUTED state pending admin review
 }
 
 enum MessageType {
@@ -109,10 +128,8 @@ model Address {
 
   // Relations to Tasks
   tasksAtAddress Task[] @relation("TaskLocation")
+  tasksPickup    Task[] @relation("TaskPickupLocation")
 
-  // Optional if you want explicit errand pickup vs dropoff:
-  // tasksPickup   Task[]                              @relation("TaskPickupLocation")
-  // tasksDropoff  Task[]                              @relation("TaskDropoffLocation")
   @@index([city, barangay])
   @@index([userId])
   @@map("addresses")
@@ -138,58 +155,80 @@ model User {
   primaryBarangay String?
   primaryCity     String?
 
-  isOnline        Boolean           @default(false)
-  ratingAvg       Float             @default(0.0)
-  ratingCount     Int               @default(0)
-  deletedAt       DateTime?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  addresses       Address[]
-  postedTasks     Task[]            @relation("CustomerTasks")
-  acceptedTasks   Task[]            @relation("WorkerTasks")
-  applications    TaskApplication[] @relation("WorkerApplications")
-  messages        Message[]
-  reviewsGiven    Review[]          @relation("ReviewsGiven")
-  reviewsReceived Review[]          @relation("ReviewsReceived")
-  notifications   Notification[]
+  isOnline                Boolean           @default(false)
+  ratingAvg               Float             @default(0.0)
+  ratingCount             Int               @default(0)
+  strikeCount             Int               @default(0) // reliability / no-show strikes
+  codBlocked              Boolean           @default(false) // true after unpaid COD cancel or repeat no-show
+  outstandingDebtCentavos Int               @default(0) // unpaid COD abono / no-show balance owed
+  abonoLimitCentavos      Int               @default(150000) // max worker abono cap (default ₱1,500)
+  deletedAt               DateTime?
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+  addresses               Address[]
+  postedTasks             Task[]            @relation("CustomerTasks")
+  acceptedTasks           Task[]            @relation("WorkerTasks")
+  applications            TaskApplication[] @relation("WorkerApplications")
+  messages                Message[]
+  reviewsGiven            Review[]          @relation("ReviewsGiven")
+  reviewsReceived         Review[]          @relation("ReviewsReceived")
+  notifications           Notification[]
 
   @@index([primaryCity, primaryBarangay])
   @@map("users")
 }
 
 model Task {
-  id                  String            @id @default(uuid())
+  id                  String       @id @default(uuid())
   title               String
   description         String
   categoryId          String
-  category            TaskCategory      @relation(fields: [categoryId], references: [id])
-  status              TaskStatus        @default(OPEN)
+  category            TaskCategory @relation(fields: [categoryId], references: [id])
+  status              TaskStatus   @default(OPEN)
   budgetCentavos      Int // labor / errand service fee (in centavos: ₱1 = 100 centavos)
   itemBudgetCentavos  Int? // for Pabili: estimated cost of items to buy
-  pabiliFundingMethod String? // e.g. "CUSTOMER_CASH_FIRST", "WORKER_ABONO", "MERCHANT_PREPAID"
-  paymentMethod       String? // preferred method: "CASH", "DIRECT_QR", "IN_APP_WALLET"
-  addressId           String
-  address             Address           @relation("TaskLocation", fields: [addressId], references: [id])
-  photoUrls           String[]
-  expiresAt           DateTime?
-  assignedAt          DateTime?
-  completedAt         DateTime?
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
-  customerId          String
-  customer            User              @relation("CustomerTasks", fields: [customerId], references: [id])
-  workerId            String?
-  worker              User?             @relation("WorkerTasks", fields: [workerId], references: [id])
-  applications        TaskApplication[]
-  messages            Message[]
-  payment             Payment?
-  reviews             Review[]
+  pabiliFundingMethod String? // e.g. "WORKER_ABONO", "MERCHANT_DIRECT_QR"
+  paymentMethod       String? // preferred method: "COD", "DIRECT_QR", "IN_APP_WALLET"
+
+  // Primary task site / customer dropoff location (used for arrival geofence)
+  addressId       String
+  address         Address  @relation("TaskLocation", fields: [addressId], references: [id])
+  // Optional store / pickup location (for Pabili or point-to-point errands)
+  pickupAddressId String?
+  pickupAddress   Address? @relation("TaskPickupLocation", fields: [pickupAddressId], references: [id])
+
+  photoUrls         String[]
+  receiptUrl        String? // mandatory official receipt photo for Pabili item reimbursement
+  handoffPin        String? // 4-digit customer PIN verified by worker at handoff
+  deliveryProofUrl  String? // photo proof of delivery or arrival at dropoff landmark
+  failureReason     FailureReason?
+  failureNote       String?
+  failureProofUrl   String? // photo proof of closed store, empty shelf, or no-show location
+  cancelledByRole   Role? // CUSTOMER | WORKER | ADMIN (null if system timeout)
+  expiresAt         DateTime?
+  assignedAt        DateTime?
+  purchasedAt       DateTime? // when worker uploaded receipt & paid store
+  expectedArrivalAt DateTime? // computed delivery ETA (for late/ghosting checks)
+  arrivedAt         DateTime? // geofenced check-in timestamp (starts 10-min no-show timer)
+  completedAt       DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  customerId        String
+  customer          User              @relation("CustomerTasks", fields: [customerId], references: [id])
+  workerId          String?
+  worker            User?             @relation("WorkerTasks", fields: [workerId], references: [id])
+  applications      TaskApplication[]
+  messages          Message[]
+  payment           Payment?
+  reviews           Review[]
 
   @@index([status])
   @@index([categoryId])
   @@index([customerId])
   @@index([workerId])
   @@index([addressId])
+  @@index([pickupAddressId])
   @@map("tasks")
 }
 
@@ -214,6 +253,8 @@ model Payment {
   task                Task         @relation(fields: [taskId], references: [id])
   amountCentavos      Int // total labor/service amount (or escrowed amount)
   itemReceiptCentavos Int? // for Pabili: verified receipt total of items purchased
+  releasedCentavos    Int? // exact centavos released to worker (fee + verified receipt)
+  refundedCentavos    Int? // exact centavos refunded to customer (unused item budget / cancel)
   method              String // e.g. "COD", "DIRECT_QR", "IN_APP_WALLET", "GCASH", "MAYA", "QRPH"
   escrowStatus        EscrowStatus @default(UNPAID)
   providerRefId       String?
