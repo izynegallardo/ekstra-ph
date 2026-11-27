@@ -1,4 +1,7 @@
+import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { vi } from 'vitest';
+import { DatabaseService } from '../database/database.service.js';
 import { AuthService } from './auth.service.js';
 
 describe('AuthService', () => {
@@ -6,7 +9,11 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [AuthService],
+      providers: [
+        AuthService,
+        { provide: DatabaseService, useValue: {} },
+        { provide: JwtService, useValue: { sign: vi.fn() } },
+      ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
