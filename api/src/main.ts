@@ -2,8 +2,15 @@ import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { ValidationPipe } from '@nestjs/common';
+import { RedisIoAdapter } from './gateway/redis-io.adapter.js';
 
 async function bootstrap() {
+  const redisUrl = process.env.REDIS_URL?.trim();
+  if (!redisUrl) throw new Error('REDIS_URL is missing');
+
+  const port = process.env.API_PORT;
+  if (!port) throw new Error('API_URL is missing');
+
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
@@ -13,13 +20,10 @@ async function bootstrap() {
     }),
   );
 
-  // if (!process.env.REDIS_URL) throw new Error('Redis URL is missing or invalid')
-  // const redisUrl = process.env.REDIS_URL
-  // const redisIoAdapter = new RedisIoAdapter(app)
-  // await redisIoAdapter.connectToRedis(redisUrl)
+  const redisIoAdapter = new RedisIoAdapter(app);
+  await redisIoAdapter.connectToRedis(redisUrl);
+  app.useWebSocketAdapter(redisIoAdapter);
 
-  if (!process.env.API_PORT) throw new Error('API PORT is missing or invalid')
-  const port = process.env.API_PORT;
   await app.listen(port);
 }
 await bootstrap();

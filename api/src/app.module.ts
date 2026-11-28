@@ -6,6 +6,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { GatewayModule } from './gateway/gateway.module.js';
 
 @Module({
   imports: [
@@ -13,7 +14,8 @@ import { TasksModule } from './tasks/tasks.module.js';
     DatabaseModule,
     AuthModule,
     UsersModule,
-    TasksModule
+    TasksModule,
+    GatewayModule
   ],
   controllers: [AppController],
   providers: [AppService],
