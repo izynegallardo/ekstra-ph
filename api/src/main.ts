@@ -13,7 +13,13 @@ async function bootstrap() {
     }),
   );
 
-  const port = process.env.API_PORT ?? 3000;
+  // if (!process.env.REDIS_URL) throw new Error('Redis URL is missing or invalid')
+  // const redisUrl = process.env.REDIS_URL
+  // const redisIoAdapter = new RedisIoAdapter(app)
+  // await redisIoAdapter.connectToRedis(redisUrl)
+
+  if (!process.env.API_PORT) throw new Error('API PORT is missing or invalid')
+  const port = process.env.API_PORT;
   await app.listen(port);
 }
 await bootstrap();
