@@ -19,8 +19,23 @@ services:
     networks:
       - server-network
 
+  redis:
+    image: redis:7-alpine
+    container_name: ekstra-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - server-network
+
 volumes:
   postgres_data:
+  redis_data:
 
 networks:
     server-network:

@@ -1,0 +1,83 @@
+import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { CreateChatDto } from './dto/create-chat.dto.js';
+import { UpdateChatDto } from './dto/update-chat.dto.js';
+import { DatabaseService } from '../database/database.service.js';
+import { EventsGateway } from '../gateway/events.gateway.js';
+
+@Injectable()
+export class ChatService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly events: EventsGateway
+  ) { }
+
+  async create(taskId: string, userId: string, dto: CreateChatDto) {
+    await this.assertParticipant(taskId, userId)
+
+    const message = await this.db.message.create({
+      data: {
+        type: dto.type ?? 'TEXT',
+        content: dto.content,
+        taskId,
+        senderId: userId,
+      },
+      include: { sender: { select: { id: true, fullName: true } } }
+    })
+
+    this.events.emitChatMessage(taskId, message)
+
+    return message
+  }
+
+  async findAll(taskId: string, userId: string, cursor?: string, limit = 30) {
+    await this.assertParticipant(taskId, userId)
+
+    const messages = await this.db.message.findMany({
+      where: { taskId },
+      orderBy: {
+        createdAt: 'desc'
+      },
+      take: limit,
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+      include: { sender: { select: { id: true, fullName: true } } }
+    })
+
+    return messages
+  }
+
+  findOne(id: number) {
+    return `This action returns a #${id} chat`;
+  }
+
+  async updateAsRead(taskId: string, userId: string) {
+    await this.assertParticipant(taskId, userId)
+
+    const readAt = new Date()
+    const result = await this.db.message.updateMany({
+      where: { taskId, senderId: { not: userId }, readAt: null },
+      data: { readAt }
+    })
+
+    if (result.count > 0) {
+      this.events.emitChatRead(taskId, { taskId, readBy: userId, readAt })
+    }
+
+    return { updatedCount: result.count, readAt }
+  }
+
+  remove(id: number) {
+    return `This action removes a #${id} chat`;
+  }
+
+  private async assertParticipant(taskId: string, userId: string) {
+    const task = await this.db.task.findUnique({
+      where: { id: taskId },
+      select: { customerId: true, workerId: true }
+    })
+
+    if (!task) throw new NotFoundException('Task not found')
+    if (task.customerId !== userId && task.workerId !== userId) {
+      throw new ForbiddenException('You are not a participant of this task')
+    }
+  }
+}

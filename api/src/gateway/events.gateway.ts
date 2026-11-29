@@ -141,6 +141,10 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     this.server.to(this.taskRoom(taskId)).emit('chat:receive', message)
   }
 
+  emitChatRead(taskId: string, payload: { taskId: string; readBy: string; readAt: Date }): void {
+    this.server.to(this.taskRoom(taskId)).emit('chat:read', payload);
+  }
+
   async syncWorkerZone(
     userId: string,
     isOnline: boolean,

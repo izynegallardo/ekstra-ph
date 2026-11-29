@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { GatewayModule } from './gateway/gateway.module.js';
+import { ChatModule } from './chat/chat.module.js';
 
 @Module({
   imports: [
@@ -15,7 +16,8 @@ import { GatewayModule } from './gateway/gateway.module.js';
     AuthModule,
     UsersModule,
     TasksModule,
-    GatewayModule
+    GatewayModule,
+    ChatModule
   ],
   controllers: [AppController],
   providers: [AppService],
