@@ -1,34 +1,38 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, UseGuards, Req, Query } from '@nestjs/common';
 import { ChatService } from './chat.service.js';
 import { CreateChatDto } from './dto/create-chat.dto.js';
-import { UpdateChatDto } from './dto/update-chat.dto.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
-@Controller('chat')
+@UseGuards(JwtAuthGuard)
+@Controller('tasks/:taskId/messages')
 export class ChatController {
-  constructor(private readonly chatService: ChatService) {}
+  constructor(private readonly chatService: ChatService) { }
 
   @Post()
-  create(@Body() createChatDto: CreateChatDto) {
-    return this.chatService.create(createChatDto);
+  create(
+    @Req() request: { user: { id: string } },
+    @Param('taskId') taskId: string,
+    @Body() dto: CreateChatDto
+  ) {
+    return this.chatService.create(request.user.id, taskId, dto);
   }
 
   @Get()
-  findAll() {
-    return this.chatService.findAll();
+  findAll(
+    @Req() request: { user: { id: string } },
+    @Param('taskId') taskId: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.chatService.findAll(taskId, request.user.id, cursor, limit ? Number(limit) : 30);
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.chatService.findOne(+id);
+  @Patch('read')
+  update(
+    @Req() request: { user: { id: string } },
+    @Param('taskId') taskId: string,
+  ) {
+    return this.chatService.updateAsRead(taskId, request.user.id);
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateChatDto: UpdateChatDto) {
-    return this.chatService.update(+id, updateChatDto);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.chatService.remove(+id);
-  }
 }

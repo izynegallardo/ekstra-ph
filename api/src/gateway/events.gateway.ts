@@ -1,4 +1,4 @@
-import { Logger, UseGuards } from "@nestjs/common"
+import { forwardRef, Inject, Logger, UseGuards } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { JwtService } from "@nestjs/jwt"
 import {
@@ -11,6 +11,7 @@ import { Role } from "@prisma/client"
 import { Server, Socket } from "socket.io"
 import { DatabaseService } from "../database/database.service.js"
 import { extractTokenFromSocket, WsJwtGuard } from "./ws-jwt.guard.js"
+import { ChatService } from "../chat/chat.service.js"
 
 export interface SocketUser {
   id: string
@@ -34,7 +35,9 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   constructor(
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
-    private readonly db: DatabaseService
+    private readonly db: DatabaseService,
+    @Inject(forwardRef(() => ChatService))
+    private readonly chatService: ChatService
   ) { }
 
   afterInit(server: Server): void {
@@ -127,6 +130,28 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   ) {
     if (body?.taskId) await client.leave(this.taskRoom(body.taskId))
     return { left: body?.taskId ?? null }
+  }
+
+  @UseGuards(WsJwtGuard)
+  @SubscribeMessage('chat:send')
+  async handleSendChat(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() body: { taskId: string, content: string, type?: 'TEXT' | 'IMAGE' }
+  ) {
+    const user = client.data.user as SocketUser
+    const content = body?.content?.trim()
+
+    if (!body?.taskId) throw new WsException('taskId is required')
+    if (!content) throw new WsException('content is required')
+
+    try {
+      return this.chatService.create(body.taskId, user.id, {
+        content,
+        type: body.type
+      })
+    } catch (error) {
+      throw new WsException(`failed to send chat: ${error}`)
+    }
   }
 
   emitNewTaskZone(city: string, barangay: string, task: unknown): void {

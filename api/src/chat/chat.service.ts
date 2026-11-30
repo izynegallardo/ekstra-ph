@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, forwardRef, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { CreateChatDto } from './dto/create-chat.dto.js';
 import { UpdateChatDto } from './dto/update-chat.dto.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -8,11 +8,12 @@ import { EventsGateway } from '../gateway/events.gateway.js';
 export class ChatService {
   constructor(
     private readonly db: DatabaseService,
+    @Inject(forwardRef(() => EventsGateway))
     private readonly events: EventsGateway
   ) { }
 
   async create(taskId: string, userId: string, dto: CreateChatDto) {
-    await this.assertParticipant(taskId, userId)
+    await this.resolveParticipant(taskId, userId)
 
     const message = await this.db.message.create({
       data: {
@@ -30,7 +31,7 @@ export class ChatService {
   }
 
   async findAll(taskId: string, userId: string, cursor?: string, limit = 30) {
-    await this.assertParticipant(taskId, userId)
+    await this.resolveParticipant(taskId, userId)
 
     const messages = await this.db.message.findMany({
       where: { taskId },
@@ -50,7 +51,7 @@ export class ChatService {
   }
 
   async updateAsRead(taskId: string, userId: string) {
-    await this.assertParticipant(taskId, userId)
+    await this.resolveParticipant(taskId, userId)
 
     const readAt = new Date()
     const result = await this.db.message.updateMany({
@@ -69,7 +70,7 @@ export class ChatService {
     return `This action removes a #${id} chat`;
   }
 
-  private async assertParticipant(taskId: string, userId: string) {
+  private async resolveParticipant(taskId: string, userId: string) {
     const task = await this.db.task.findUnique({
       where: { id: taskId },
       select: { customerId: true, workerId: true }
