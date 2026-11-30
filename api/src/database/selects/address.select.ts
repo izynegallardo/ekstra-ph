@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client'
 
 export const ADDRESS_SELECT = {
   id: true,
@@ -17,4 +17,4 @@ export const ADDRESS_SELECT = {
   longitude: true,
   createdAt: true,
   updatedAt: true,
-} satisfies Prisma.AddressSelect;
+} satisfies Prisma.AddressSelect

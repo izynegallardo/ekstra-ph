@@ -1,13 +1,13 @@
-import { IsBoolean, IsNotEmpty, IsOptional, IsUrl } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsUrl } from 'class-validator'
 
 export class SubmitKycDto {
   @IsUrl({ require_tld: false })
   @IsNotEmpty()
-  govIdUrl: string;
+  govIdUrl: string
 
   @IsUrl({ require_tld: false })
   @IsNotEmpty()
-  selfieUrl: string;
+  selfieUrl: string
 
   /**
    * Optional dev/demo flag to immediately mark KYC as VERIFIED
@@ -15,5 +15,5 @@ export class SubmitKycDto {
    */
   @IsBoolean()
   @IsOptional()
-  autoVerify?: boolean;
+  autoVerify?: boolean
 }

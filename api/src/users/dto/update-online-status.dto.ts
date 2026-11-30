@@ -1,6 +1,6 @@
-import { IsBoolean } from 'class-validator';
+import { IsBoolean } from 'class-validator'
 
 export class UpdateOnlineStatusDto {
   @IsBoolean()
-  isOnline: boolean;
+  isOnline: boolean
 }

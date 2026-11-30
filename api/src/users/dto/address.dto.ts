@@ -1,5 +1,5 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { AddressType } from '@prisma/client';
+import { PartialType } from '@nestjs/mapped-types'
+import { AddressType } from '@prisma/client'
 import {
   IsBoolean,
   IsEnum,
@@ -7,60 +7,60 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-} from 'class-validator';
+} from 'class-validator'
 
 export class CreateAddressDto {
   @IsString()
   @IsOptional()
-  label?: string;
+  label?: string
 
   @IsEnum(AddressType)
   @IsOptional()
-  type?: AddressType;
+  type?: AddressType
 
   @IsBoolean()
   @IsOptional()
-  isDefault?: boolean;
+  isDefault?: boolean
 
   @IsString()
   @IsOptional()
-  house_number?: string;
+  house_number?: string
 
   @IsString()
   @IsOptional()
-  street?: string;
-
-  @IsString()
-  @IsNotEmpty()
-  barangay: string;
+  street?: string
 
   @IsString()
   @IsNotEmpty()
-  city: string;
+  barangay: string
+
+  @IsString()
+  @IsNotEmpty()
+  city: string
 
   @IsString()
   @IsOptional()
-  province?: string;
+  province?: string
 
   @IsString()
   @IsOptional()
-  region?: string;
+  region?: string
 
   @IsString()
   @IsOptional()
-  postalCode?: string;
+  postalCode?: string
 
   @IsString()
   @IsOptional()
-  landmark?: string;
+  landmark?: string
 
   @IsNumber()
   @IsOptional()
-  latitude?: number;
+  latitude?: number
 
   @IsNumber()
   @IsOptional()
-  longitude?: number;
+  longitude?: number
 }
 
 export class UpdateAddressDto extends PartialType(CreateAddressDto) {}

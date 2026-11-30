@@ -1,5 +1,5 @@
-import { Prisma } from '@prisma/client';
-import { ADDRESS_SELECT } from './address.select.js';
+import { Prisma } from '@prisma/client'
+import { ADDRESS_SELECT } from './address.select.js'
 
 export const USER_PROFILE_SELECT = {
   id: true,
@@ -27,4 +27,4 @@ export const USER_PROFILE_SELECT = {
     select: ADDRESS_SELECT,
     orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
   },
-} satisfies Prisma.UserSelect;
+} satisfies Prisma.UserSelect

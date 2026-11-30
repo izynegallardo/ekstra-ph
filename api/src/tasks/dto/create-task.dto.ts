@@ -1,98 +1,109 @@
-import { Type } from 'class-transformer';
-import { IsArray, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Min, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer'
+import {
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+  ValidateNested,
+} from 'class-validator'
 
 export class TaskAddressInputDto {
   @IsString()
   @IsOptional()
-  label?: string;
+  label?: string
 
   @IsString()
   @IsOptional()
-  house_number?: string;
+  house_number?: string
 
   @IsString()
   @IsOptional()
-  street?: string;
+  street?: string
 
   @IsString()
   @IsNotEmpty()
-  barangay: string;
+  barangay: string
 
   @IsString()
   @IsNotEmpty()
-  city: string;
+  city: string
 
   @IsString()
   @IsOptional()
-  province?: string;
+  province?: string
 
   @IsString()
   @IsOptional()
-  landmark?: string;
+  landmark?: string
 
   @IsNumber()
-  latitude: number;
+  latitude: number
 
   @IsNumber()
-  longitude: number;
+  longitude: number
 }
 
 export class CreateTaskDto {
   @IsString()
   @IsNotEmpty()
-  title: string;
+  title: string
 
   @IsString()
   @IsNotEmpty()
-  description: string;
+  description: string
 
   @IsUUID()
-  categoryId: string;
+  categoryId: string
 
   @IsInt()
   @Min(3500) // minimum ₱35.00 (3500 centavos)
-  budgetCentavos: number;
+  budgetCentavos: number
 
   @IsInt()
   @Min(0)
   @IsOptional()
-  itemBudgetCentavos?: number;
+  itemBudgetCentavos?: number
 
   @IsIn(['WORKER_ABONO', 'MERCHANT_DIRECT_QR'])
   @IsOptional()
-  pabiliFundingMethod?: 'WORKER_ABONO' | 'MERCHANT_DIRECT_QR';
+  pabiliFundingMethod?: 'WORKER_ABONO' | 'MERCHANT_DIRECT_QR'
 
   @IsIn(['COD', 'DIRECT_QR', 'IN_APP_WALLET'])
   @IsOptional()
-  paymentMethod?: 'COD' | 'DIRECT_QR' | 'IN_APP_WALLET';
+  paymentMethod?: 'COD' | 'DIRECT_QR' | 'IN_APP_WALLET'
 
   // Either reference a saved Address or provide inline address fields
   @IsUUID()
   @IsOptional()
-  addressId?: string;
+  addressId?: string
 
   @ValidateNested()
   @Type(() => TaskAddressInputDto)
   @IsOptional()
-  address?: TaskAddressInputDto;
+  address?: TaskAddressInputDto
 
   // Optional store/pickup location for Pabili or point-to-point errands
   @IsUUID()
   @IsOptional()
-  pickupAddressId?: string;
+  pickupAddressId?: string
 
   @ValidateNested()
   @Type(() => TaskAddressInputDto)
   @IsOptional()
-  pickupAddress?: TaskAddressInputDto;
+  pickupAddress?: TaskAddressInputDto
 
   @IsArray()
   @IsString({ each: true })
   @IsOptional()
-  photoUrls?: string[];
+  photoUrls?: string[]
 
   @IsInt()
   @Min(10)
   @IsOptional()
-  expiresInMinutes?: number;
+  expiresInMinutes?: number
 }

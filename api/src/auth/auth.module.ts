@@ -1,11 +1,11 @@
-import { Module } from '@nestjs/common';
-import { PassportModule } from '@nestjs/passport';
-import { JwtModule } from '@nestjs/jwt';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import type { StringValue } from 'ms';
-import { AuthService } from './auth.service.js';
-import { AuthController } from './auth.controller.js';
-import { JwtStrategy } from './jwt.strategy.js';
+import { Module } from '@nestjs/common'
+import { PassportModule } from '@nestjs/passport'
+import { JwtModule } from '@nestjs/jwt'
+import { ConfigModule, ConfigService } from '@nestjs/config'
+import type { StringValue } from 'ms'
+import { AuthService } from './auth.service.js'
+import { AuthController } from './auth.controller.js'
+import { JwtStrategy } from './jwt.strategy.js'
 
 @Module({
   imports: [
@@ -25,4 +25,4 @@ import { JwtStrategy } from './jwt.strategy.js';
   providers: [AuthService, JwtStrategy],
   exports: [AuthService, JwtModule],
 })
-export class AuthModule { }
+export class AuthModule {}

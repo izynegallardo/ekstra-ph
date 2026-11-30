@@ -1,17 +1,22 @@
-import { Logger, UseGuards } from "@nestjs/common"
-import { ConfigService } from "@nestjs/config"
-import { JwtService } from "@nestjs/jwt"
+import { Logger, UseGuards } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import { JwtService } from '@nestjs/jwt'
 import {
   ConnectedSocket,
   MessageBody,
-  OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer,
-  WsException
-} from "@nestjs/websockets"
-import { Role } from "@prisma/client"
-import { Server, Socket } from "socket.io"
-import { DatabaseService } from "../database/database.service.js"
-import { extractTokenFromSocket, WsJwtGuard } from "./ws-jwt.guard.js"
-import { ChatService } from "../chat/chat.service.js"
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+  OnGatewayInit,
+  SubscribeMessage,
+  WebSocketGateway,
+  WebSocketServer,
+  WsException,
+} from '@nestjs/websockets'
+import { Role } from '@prisma/client'
+import { Server, Socket } from 'socket.io'
+import { DatabaseService } from '../database/database.service.js'
+import { extractTokenFromSocket, WsJwtGuard } from './ws-jwt.guard.js'
+import { ChatService } from '../chat/chat.service.js'
 
 export interface SocketUser {
   id: string
@@ -23,10 +28,12 @@ export interface SocketUser {
 
 @WebSocketGateway({
   cors: {
-    origin: process.env.CORS_ORIGIN ?? '*'
-  }
+    origin: process.env.CORS_ORIGIN ?? '*',
+  },
 })
-export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
+export class EventsGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   private readonly logger = new Logger(EventsGateway.name)
 
   @WebSocketServer()
@@ -36,8 +43,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
     private readonly db: DatabaseService,
-    private readonly chatService: ChatService
-  ) { }
+    private readonly chatService: ChatService,
+  ) {}
 
   afterInit(server: Server): void {
     server.use(async (socket, next) => {
@@ -47,7 +54,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
         const payload = await this.jwtService.verifyAsync<{ sub: string }>(
           token,
-          { secret: this.config.getOrThrow<string>('JWT_SECRET') }
+          { secret: this.config.getOrThrow<string>('JWT_SECRET') },
         )
 
         const user = await this.db.user.findFirst({
@@ -57,13 +64,13 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
             activeRole: true,
             isOnline: true,
             primaryCity: true,
-            primaryBarangay: true
-          }
+            primaryBarangay: true,
+          },
         })
 
         if (!user) return next(new Error('Unauthorized'))
 
-        socket.data.user = user;
+        socket.data.user = user
         next()
       } catch {
         next(new Error('Unauthorized'))
@@ -90,19 +97,20 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     }
 
     this.logger.debug(`Connected: ${client.id} (user=${user.id})`)
-
   }
 
   handleDisconnect(client: Socket): void {
     const user = client.data.user as Socket | undefined
-    this.logger.debug(`Disconnected: ${client.id} (user=${user?.id ?? 'unknown'})`)
+    this.logger.debug(
+      `Disconnected: ${client.id} (user=${user?.id ?? 'unknown'})`,
+    )
   }
 
   @UseGuards(WsJwtGuard)
   @SubscribeMessage(`task:join`)
   async handleJoinTask(
     @ConnectedSocket() client: Socket,
-    @MessageBody() body: { taskId: string }
+    @MessageBody() body: { taskId: string },
   ) {
     const user = client.data.user as SocketUser
     const taskId = body?.taskId
@@ -110,7 +118,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
     const task = await this.db.task.findUnique({
       where: { id: taskId },
-      select: { customerId: true, workerId: true }
+      select: { customerId: true, workerId: true },
     })
 
     if (!task || (task.customerId !== user.id && task.workerId !== user.id)) {
@@ -125,7 +133,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   @SubscribeMessage('task:leave')
   async handleLeaveTask(
     @ConnectedSocket() client: Socket,
-    @MessageBody() body: { taskId: string }
+    @MessageBody() body: { taskId: string },
   ) {
     if (body?.taskId) await client.leave(this.taskRoom(body.taskId))
     return { left: body?.taskId ?? null }
@@ -135,7 +143,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   @SubscribeMessage('chat:send')
   async handleSendChat(
     @ConnectedSocket() client: Socket,
-    @MessageBody() body: { taskId: string, content: string, type?: 'TEXT' | 'IMAGE' }
+    @MessageBody()
+    body: { taskId: string; content: string; type?: 'TEXT' | 'IMAGE' },
   ) {
     const user = client.data.user as SocketUser
     const content = body?.content?.trim()
@@ -146,11 +155,11 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     try {
       return this.chatService.create(body.taskId, user.id, {
         content,
-        type: body.type
+        type: body.type,
       })
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      throw new WsException(`Failed to send chat: ${message}`);
+      const message = error instanceof Error ? error.message : 'Unknown error'
+      throw new WsException(`Failed to send chat: ${message}`)
     }
   }
 
@@ -166,15 +175,22 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     this.server.to(this.taskRoom(taskId)).emit('chat:receive', message)
   }
 
-  emitChatRead(taskId: string, payload: { taskId: string; readBy: string; readAt: Date }): void {
-    this.server.to(this.taskRoom(taskId)).emit('chat:read', payload);
+  emitChatRead(
+    taskId: string,
+    payload: { taskId: string; readBy: string; readAt: Date },
+  ): void {
+    this.server.to(this.taskRoom(taskId)).emit('chat:read', payload)
+  }
+
+  emitPaymentUpdated(taskId: string, payload: unknown): void {
+    this.server.to(this.taskRoom(taskId)).emit('payment:updated', payload)
   }
 
   async syncWorkerZone(
     userId: string,
     isOnline: boolean,
     city?: string | null,
-    barangay?: string | null
+    barangay?: string | null,
   ): Promise<void> {
     if (!city || !barangay) return
 
@@ -199,7 +215,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   }
 
   private zoneRoom(city: string, barangay: string): string {
-    const normalized = (v: string) => v.trim().toLocaleLowerCase().replace(/\s+/g, '_')
+    const normalized = (v: string) =>
+      v.trim().toLocaleLowerCase().replace(/\s+/g, '_')
     return `zone:${normalized(city)}:${normalized(barangay)}`
   }
 }

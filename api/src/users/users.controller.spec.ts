@@ -1,11 +1,11 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { UsersController } from './users.controller.js';
-import { UsersService } from './users.service.js';
+import { Test, TestingModule } from '@nestjs/testing'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { UsersController } from './users.controller.js'
+import { UsersService } from './users.service.js'
 
 describe('UsersController', () => {
-  let controller: UsersController;
-  let service: Record<string, ReturnType<typeof vi.fn>>;
+  let controller: UsersController
+  let service: Record<string, ReturnType<typeof vi.fn>>
 
   beforeEach(async () => {
     service = {
@@ -19,24 +19,24 @@ describe('UsersController', () => {
       deleteAddress: vi.fn(),
       generateKycUploadUrls: vi.fn(),
       submitKyc: vi.fn(),
-    };
+    }
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [UsersController],
       providers: [{ provide: UsersService, useValue: service }],
-    }).compile();
+    }).compile()
 
-    controller = module.get<UsersController>(UsersController);
-  });
+    controller = module.get<UsersController>(UsersController)
+  })
 
   it('should be defined', () => {
-    expect(controller).toBeDefined();
-  });
+    expect(controller).toBeDefined()
+  })
 
   it('should delegate findProfile to UsersService', async () => {
-    service.findProfile.mockResolvedValue({ id: 'user-1' });
-    const result = await controller.findProfile({ user: { id: 'user-1' } });
-    expect(result).toEqual({ id: 'user-1' });
-    expect(service.findProfile).toHaveBeenCalledWith('user-1');
-  });
-});
+    service.findProfile.mockResolvedValue({ id: 'user-1' })
+    const result = await controller.findProfile({ user: { id: 'user-1' } })
+    expect(result).toEqual({ id: 'user-1' })
+    expect(service.findProfile).toHaveBeenCalledWith('user-1')
+  })
+})

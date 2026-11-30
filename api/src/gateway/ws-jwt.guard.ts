@@ -1,7 +1,7 @@
-import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";
-import { WsException } from "@nestjs/websockets";
-import { Observable } from "rxjs";
-import { Socket } from "socket.io";
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common'
+import { WsException } from '@nestjs/websockets'
+import { Observable } from 'rxjs'
+import { Socket } from 'socket.io'
 
 /**
  * Extracts the JWT from the Socket.IO handshake.
@@ -11,7 +11,9 @@ import { Socket } from "socket.io";
 export function extractTokenFromSocket(client: Socket): string | null {
   const authToken = client.handshake.auth?.token
   if (typeof authToken === 'string' && authToken.trim().length > 0) {
-    return authToken.startsWith('Bearer ') ? authToken.slice(7).trim() : authToken.trim()
+    return authToken.startsWith('Bearer ')
+      ? authToken.slice(7).trim()
+      : authToken.trim()
   }
 
   const authHeader = client.handshake.headers.authorization
@@ -31,7 +33,9 @@ export function extractTokenFromSocket(client: Socket): string | null {
  */
 @Injectable()
 export class WsJwtGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean | Promise<boolean> | Observable<boolean> {
+  canActivate(
+    context: ExecutionContext,
+  ): boolean | Promise<boolean> | Observable<boolean> {
     const client = context.switchToWs().getClient<Socket>()
 
     if (!client.data?.user) {

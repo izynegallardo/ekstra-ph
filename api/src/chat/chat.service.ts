@@ -1,24 +1,28 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
-import { CreateChatDto } from './dto/create-chat.dto.js';
-import { DatabaseService } from '../database/database.service.js';
-import type { EventsGateway } from '../gateway/events.gateway.js';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
+import { CreateChatDto } from './dto/create-chat.dto.js'
+import { DatabaseService } from '../database/database.service.js'
+import type { EventsGateway } from '../gateway/events.gateway.js'
 
 @Injectable()
 export class ChatService {
-  private eventsGateway?: EventsGateway;
+  private eventsGateway?: EventsGateway
 
   constructor(
     private readonly db: DatabaseService,
     private readonly moduleRef: ModuleRef,
-  ) { }
+  ) {}
 
   private async getEventsGateway(): Promise<EventsGateway | undefined> {
     if (!this.eventsGateway) {
-      const { EventsGateway } = await import('../gateway/events.gateway.js');
-      this.eventsGateway = this.moduleRef.get(EventsGateway, { strict: false });
+      const { EventsGateway } = await import('../gateway/events.gateway.js')
+      this.eventsGateway = this.moduleRef.get(EventsGateway, { strict: false })
     }
-    return this.eventsGateway;
+    return this.eventsGateway
   }
 
   async create(taskId: string, userId: string, dto: CreateChatDto) {
@@ -31,10 +35,10 @@ export class ChatService {
         taskId,
         senderId: userId,
       },
-      include: { sender: { select: { id: true, fullName: true } } }
+      include: { sender: { select: { id: true, fullName: true } } },
     })
 
-    const eventsGateway = await this.getEventsGateway();
+    const eventsGateway = await this.getEventsGateway()
     eventsGateway?.emitChatMessage(taskId, message)
 
     return message
@@ -46,18 +50,18 @@ export class ChatService {
     const messages = await this.db.message.findMany({
       where: { taskId },
       orderBy: {
-        createdAt: 'desc'
+        createdAt: 'desc',
       },
       take: limit,
       ...(cursor && { cursor: { id: cursor }, skip: 1 }),
-      include: { sender: { select: { id: true, fullName: true } } }
+      include: { sender: { select: { id: true, fullName: true } } },
     })
 
     return messages
   }
 
   findOne(id: number) {
-    return `This action returns a #${id} chat`;
+    return `This action returns a #${id} chat`
   }
 
   async updateAsRead(taskId: string, userId: string) {
@@ -66,11 +70,11 @@ export class ChatService {
     const readAt = new Date()
     const result = await this.db.message.updateMany({
       where: { taskId, senderId: { not: userId }, readAt: null },
-      data: { readAt }
+      data: { readAt },
     })
 
     if (result.count > 0) {
-      const eventsGateway = await this.getEventsGateway();
+      const eventsGateway = await this.getEventsGateway()
       eventsGateway?.emitChatRead(taskId, { taskId, readBy: userId, readAt })
     }
 
@@ -78,13 +82,13 @@ export class ChatService {
   }
 
   remove(id: number) {
-    return `This action removes a #${id} chat`;
+    return `This action removes a #${id} chat`
   }
 
   private async resolveParticipant(taskId: string, userId: string) {
     const task = await this.db.task.findUnique({
       where: { id: taskId },
-      select: { customerId: true, workerId: true }
+      select: { customerId: true, workerId: true },
     })
 
     if (!task) throw new NotFoundException('Task not found')
