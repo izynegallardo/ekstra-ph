@@ -8,91 +8,49 @@ import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { ADDRESS_SELECT } from '../database/selects/address.select.js';
 import { USER_PROFILE_SELECT } from '../database/selects/user.select.js';
 import { ConfigService } from '@nestjs/config';
+import { EventsGateway } from '../gateway/events.gateway.js';
 
 @Injectable()
 export class UsersService {
   constructor(
     private readonly db: DatabaseService,
-    private readonly config: ConfigService
+    private readonly config: ConfigService,
+    private readonly eventsGateway: EventsGateway
   ) { }
 
-  async getProfile(userId: string) {
-    const user = await this.db.user.findFirst({
-      where: { id: userId, deletedAt: null },
-      select: USER_PROFILE_SELECT,
-    });
+  async generateKycUploadUrls(userId: string) {
+    await this.ensureActiveUser(userId);
 
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
+    const baseUrl = this.config.getOrThrow<string>('MOCK_STORAGE_BASE_URL')
+    const govIdKey = `kyc/${userId}/gov-id-${randomUUID()}.jpg`;
+    const selfieKey = `kyc/${userId}/selfie-${randomUUID()}.jpg`;
 
-    return user;
+    return {
+      govId: {
+        uploadUrl: `${baseUrl}/upload/${govIdKey}?signature=mock-presigned`,
+        fileUrl: `${baseUrl}/${govIdKey}`,
+      },
+      selfie: {
+        uploadUrl: `${baseUrl}/upload/${selfieKey}?signature=mock-presigned`,
+        fileUrl: `${baseUrl}/${selfieKey}`,
+      },
+      expiresInSeconds: 300,
+    };
   }
 
-  async updateProfile(userId: string, dto: UpdateProfileDto) {
+  async submitKyc(userId: string, dto: SubmitKycDto) {
     await this.ensureActiveUser(userId);
+
+    const canAutoVerify = Boolean(dto.autoVerify) && this.config.getOrThrow('NODE_ENV') !== 'production';
 
     return this.db.user.update({
       where: { id: userId },
       data: {
-        ...(dto.fullName !== undefined && { fullName: dto.fullName }),
-        ...(dto.primaryBarangay !== undefined && {
-          primaryBarangay: dto.primaryBarangay,
-        }),
-        ...(dto.primaryCity !== undefined && { primaryCity: dto.primaryCity }),
-        ...(dto.qrCodeUrl !== undefined && { qrCodeUrl: dto.qrCodeUrl }),
-        ...(dto.payoutPhone !== undefined && { payoutPhone: dto.payoutPhone }),
+        govIdUrl: dto.govIdUrl,
+        selfieUrl: dto.selfieUrl,
+        kycStatus: canAutoVerify ? KycStatus.VERIFIED : KycStatus.PENDING,
       },
       select: USER_PROFILE_SELECT,
-    });
-  }
-
-  async toggleOnline(userId: string, isOnline: boolean) {
-    const user = await this.ensureActiveUser(userId);
-
-    if (!user.roles.includes(Role.WORKER)) {
-      throw new ForbiddenException('Only Ka-Ekstra workers can go online');
-    }
-
-    if (isOnline && user.activeRole !== Role.WORKER) {
-      throw new BadRequestException(
-        'Switch activeRole to WORKER before going online',
-      );
-    }
-
-    return this.db.user.update({
-      where: { id: userId },
-      data: { isOnline },
-      select: USER_PROFILE_SELECT,
-    });
-  }
-
-  async switchRole(userId: string, role: 'CUSTOMER' | 'WORKER') {
-    const user = await this.ensureActiveUser(userId);
-    const nextRole = role === 'WORKER' ? Role.WORKER : Role.CUSTOMER;
-    const updatedRoles = user.roles.includes(nextRole)
-      ? user.roles
-      : [...user.roles, nextRole];
-
-    return this.db.user.update({
-      where: { id: userId },
-      data: {
-        roles: updatedRoles,
-        activeRole: nextRole,
-        // Workers cannot remain online when switching to customer mode
-        ...(nextRole === Role.CUSTOMER && { isOnline: false }),
-      },
-      select: USER_PROFILE_SELECT,
-    });
-  }
-
-  async listAddresses(userId: string) {
-    await this.ensureActiveUser(userId);
-
-    return this.db.address.findMany({
-      where: { userId },
-      select: ADDRESS_SELECT,
-      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
     });
   }
 
@@ -139,6 +97,74 @@ export class UsersService {
 
       return created;
     });
+  }
+
+  async findAddresses(userId: string) {
+    await this.ensureActiveUser(userId);
+
+    return this.db.address.findMany({
+      where: { userId },
+      select: ADDRESS_SELECT,
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async findProfile(userId: string) {
+    const user = await this.db.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: USER_PROFILE_SELECT,
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user;
+  }
+
+  async updateOnlineStatus(userId: string, isOnline: boolean) {
+    const user = await this.ensureActiveUser(userId);
+
+    if (!user.roles.includes(Role.WORKER)) {
+      throw new ForbiddenException('Only Ekstra workers can go online');
+    }
+
+    if (isOnline && user.activeRole !== Role.WORKER) {
+      throw new BadRequestException(
+        'Switch activeRole to WORKER before going online',
+      );
+    }
+
+    const updated = await this.db.user.update({
+      where: { id: userId },
+      data: { isOnline },
+      select: USER_PROFILE_SELECT,
+    })
+
+    await this.eventsGateway.syncWorkerZone(userId, updated.isOnline, updated.primaryCity, updated.primaryBarangay)
+    return updated
+  }
+
+  async updateRole(userId: string, role: 'CUSTOMER' | 'WORKER') {
+    const user = await this.ensureActiveUser(userId);
+    const nextRole = role === 'WORKER' ? Role.WORKER : Role.CUSTOMER;
+    const updatedRoles = user.roles.includes(nextRole)
+      ? user.roles
+      : [...user.roles, nextRole];
+
+    const updated = await this.db.user.update({
+      where: { id: userId },
+      data: {
+        roles: updatedRoles,
+        activeRole: nextRole,
+        // Workers cannot remain online when switching to customer mode
+        ...(nextRole === Role.CUSTOMER && { isOnline: false }),
+      },
+      select: USER_PROFILE_SELECT,
+    })
+
+    await this.eventsGateway.syncWorkerZone(userId, updated.isOnline, updated.primaryCity, updated.primaryBarangay)
+    return updated
   }
 
   async updateAddress(
@@ -190,6 +216,24 @@ export class UsersService {
     });
   }
 
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    await this.ensureActiveUser(userId);
+
+    return this.db.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.fullName !== undefined && { fullName: dto.fullName }),
+        ...(dto.primaryBarangay !== undefined && {
+          primaryBarangay: dto.primaryBarangay,
+        }),
+        ...(dto.primaryCity !== undefined && { primaryCity: dto.primaryCity }),
+        ...(dto.qrCodeUrl !== undefined && { qrCodeUrl: dto.qrCodeUrl }),
+        ...(dto.payoutPhone !== undefined && { payoutPhone: dto.payoutPhone }),
+      },
+      select: USER_PROFILE_SELECT,
+    });
+  }
+
   async deleteAddress(userId: string, addressId: string) {
     await this.ensureOwnedAddress(userId, addressId);
 
@@ -198,42 +242,6 @@ export class UsersService {
     });
 
     return { deleted: true, id: addressId };
-  }
-
-  async generateKycUploadUrls(userId: string) {
-    await this.ensureActiveUser(userId);
-
-    const baseUrl = this.config.getOrThrow<string>('MOCK_STORAGE_BASE_URL')
-    const govIdKey = `kyc/${userId}/gov-id-${randomUUID()}.jpg`;
-    const selfieKey = `kyc/${userId}/selfie-${randomUUID()}.jpg`;
-
-    return {
-      govId: {
-        uploadUrl: `${baseUrl}/upload/${govIdKey}?signature=mock-presigned`,
-        fileUrl: `${baseUrl}/${govIdKey}`,
-      },
-      selfie: {
-        uploadUrl: `${baseUrl}/upload/${selfieKey}?signature=mock-presigned`,
-        fileUrl: `${baseUrl}/${selfieKey}`,
-      },
-      expiresInSeconds: 300,
-    };
-  }
-
-  async submitKyc(userId: string, dto: SubmitKycDto) {
-    await this.ensureActiveUser(userId);
-
-    const canAutoVerify = Boolean(dto.autoVerify) && this.config.getOrThrow('NODE_ENV') !== 'production';
-
-    return this.db.user.update({
-      where: { id: userId },
-      data: {
-        govIdUrl: dto.govIdUrl,
-        selfieUrl: dto.selfieUrl,
-        kycStatus: canAutoVerify ? KycStatus.VERIFIED : KycStatus.PENDING,
-      },
-      select: USER_PROFILE_SELECT,
-    });
   }
 
   private async ensureActiveUser(userId: string) {

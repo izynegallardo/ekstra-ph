@@ -21,13 +21,13 @@ export class TasksController {
 
   @Get('categories')
   listCategories() {
-    return this.tasksService.listCategories();
+    return this.tasksService.findCategories();
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('feed')
-  getWorkerFeed(@Query() query: TaskFeedQueryDto) {
-    return this.tasksService.getWorkerFeed(query);
+  findWorkerFeed(@Query() query: TaskFeedQueryDto) {
+    return this.tasksService.findWorkerFeed(query);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -58,11 +58,11 @@ export class TasksController {
 
   @UseGuards(JwtAuthGuard)
   @Patch(':id/status')
-  transitionStatus(
+  updateTransitionStatus(
     @Request() req: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: TransitionTaskDto,
   ) {
-    return this.tasksService.transitionStatus(id, req.user.id, dto);
+    return this.tasksService.updatTransitionStatus(id, req.user.id, dto);
   }
 }

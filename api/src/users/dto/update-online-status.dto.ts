@@ -1,6 +1,6 @@
 import { IsBoolean } from 'class-validator';
 
-export class ToggleOnlineDto {
+export class UpdateOnlineStatusDto {
   @IsBoolean()
   isOnline: boolean;
 }

@@ -9,6 +9,7 @@ import { KycStatus, Role } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseService } from '../database/database.service.js';
 import { UsersService } from './users.service.js';
+import { EventsGateway } from '../gateway/events.gateway.js';
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -50,6 +51,7 @@ describe('UsersService', () => {
         UsersService,
         { provide: DatabaseService, useValue: db },
         { provide: ConfigService, useValue: { get: vi.fn() } },
+        { provide: EventsGateway, useValue: { syncWorkerZone: vi.fn() } },
       ],
     }).compile();
 
@@ -58,7 +60,7 @@ describe('UsersService', () => {
 
   it('should throw NotFoundException when profile does not exist', async () => {
     db.user.findFirst.mockResolvedValue(null);
-    await expect(service.getProfile('user-1')).rejects.toThrow(
+    await expect(service.findProfile('user-1')).rejects.toThrow(
       NotFoundException,
     );
   });
@@ -99,7 +101,7 @@ describe('UsersService', () => {
       activeRole: Role.CUSTOMER,
     });
 
-    await expect(service.toggleOnline('user-1', true)).rejects.toThrow(
+    await expect(service.updateOnlineStatus('user-1', true)).rejects.toThrow(
       ForbiddenException,
     );
   });
@@ -111,7 +113,7 @@ describe('UsersService', () => {
       activeRole: Role.CUSTOMER,
     });
 
-    await expect(service.toggleOnline('user-1', true)).rejects.toThrow(
+    await expect(service.updateOnlineStatus('user-1', true)).rejects.toThrow(
       BadRequestException,
     );
   });
@@ -128,7 +130,7 @@ describe('UsersService', () => {
       activeRole: Role.WORKER,
     });
 
-    const result = await service.switchRole('user-1', 'WORKER');
+    const result = await service.updateRole('user-1', 'WORKER');
 
     expect(result.activeRole).toBe(Role.WORKER);
     expect(db.user.update).toHaveBeenCalledWith(
@@ -153,7 +155,7 @@ describe('UsersService', () => {
       isOnline: false,
     });
 
-    await service.switchRole('user-1', 'CUSTOMER');
+    await service.updateRole('user-1', 'CUSTOMER');
 
     expect(db.user.update).toHaveBeenCalledWith(
       expect.objectContaining({

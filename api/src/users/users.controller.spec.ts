@@ -9,7 +9,7 @@ describe('UsersController', () => {
 
   beforeEach(async () => {
     service = {
-      getProfile: vi.fn(),
+      findProfile: vi.fn(),
       updateProfile: vi.fn(),
       toggleOnline: vi.fn(),
       switchRole: vi.fn(),
@@ -33,10 +33,10 @@ describe('UsersController', () => {
     expect(controller).toBeDefined();
   });
 
-  it('should delegate getProfile to UsersService', async () => {
-    service.getProfile.mockResolvedValue({ id: 'user-1' });
-    const result = await controller.getProfile({ user: { id: 'user-1' } });
+  it('should delegate findProfile to UsersService', async () => {
+    service.findProfile.mockResolvedValue({ id: 'user-1' });
+    const result = await controller.findProfile({ user: { id: 'user-1' } });
     expect(result).toEqual({ id: 'user-1' });
-    expect(service.getProfile).toHaveBeenCalledWith('user-1');
+    expect(service.findProfile).toHaveBeenCalledWith('user-1');
   });
 });

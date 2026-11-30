@@ -112,7 +112,7 @@ export class AuthService {
   }
 
 
-  update(id: number, dto: UpdateAuthDto) {
+  update(id: number, _dto: UpdateAuthDto) {
     return `This action updates a #${id} auth`;
   }
 
