@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DatabaseService } from '../database/database.service.js';
 import { TasksService } from './tasks.service.js';
+import { EventsGateway } from '../gateway/events.gateway.js';
 
 describe('TasksService', () => {
   let service: TasksService;
@@ -10,6 +11,7 @@ describe('TasksService', () => {
       providers: [
         TasksService,
         { provide: DatabaseService, useValue: {} },
+        { provide: EventsGateway, useValue: { emitNewTaskZone: vi.fn(), emitTaskStatusChanged: vi.fn() } }
       ],
     }).compile();
 

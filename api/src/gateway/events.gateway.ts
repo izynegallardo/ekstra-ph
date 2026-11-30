@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Logger, UseGuards } from "@nestjs/common"
+import { Logger, UseGuards } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { JwtService } from "@nestjs/jwt"
 import {
@@ -36,7 +36,6 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
     private readonly db: DatabaseService,
-    @Inject(forwardRef(() => ChatService))
     private readonly chatService: ChatService
   ) { }
 
@@ -66,7 +65,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
         socket.data.user = user;
         next()
-      } catch (error) {
+      } catch {
         next(new Error('Unauthorized'))
       }
     })
@@ -150,7 +149,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
         type: body.type
       })
     } catch (error) {
-      throw new WsException(`failed to send chat: ${error}`)
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      throw new WsException(`Failed to send chat: ${message}`);
     }
   }
 

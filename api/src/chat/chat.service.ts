@@ -1,16 +1,25 @@
-import { ForbiddenException, forwardRef, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { CreateChatDto } from './dto/create-chat.dto.js';
-import { UpdateChatDto } from './dto/update-chat.dto.js';
 import { DatabaseService } from '../database/database.service.js';
-import { EventsGateway } from '../gateway/events.gateway.js';
+import type { EventsGateway } from '../gateway/events.gateway.js';
 
 @Injectable()
 export class ChatService {
+  private eventsGateway?: EventsGateway;
+
   constructor(
     private readonly db: DatabaseService,
-    @Inject(forwardRef(() => EventsGateway))
-    private readonly events: EventsGateway
+    private readonly moduleRef: ModuleRef,
   ) { }
+
+  private async getEventsGateway(): Promise<EventsGateway | undefined> {
+    if (!this.eventsGateway) {
+      const { EventsGateway } = await import('../gateway/events.gateway.js');
+      this.eventsGateway = this.moduleRef.get(EventsGateway, { strict: false });
+    }
+    return this.eventsGateway;
+  }
 
   async create(taskId: string, userId: string, dto: CreateChatDto) {
     await this.resolveParticipant(taskId, userId)
@@ -25,7 +34,8 @@ export class ChatService {
       include: { sender: { select: { id: true, fullName: true } } }
     })
 
-    this.events.emitChatMessage(taskId, message)
+    const eventsGateway = await this.getEventsGateway();
+    eventsGateway?.emitChatMessage(taskId, message)
 
     return message
   }
@@ -60,7 +70,8 @@ export class ChatService {
     })
 
     if (result.count > 0) {
-      this.events.emitChatRead(taskId, { taskId, readBy: userId, readAt })
+      const eventsGateway = await this.getEventsGateway();
+      eventsGateway?.emitChatRead(taskId, { taskId, readBy: userId, readAt })
     }
 
     return { updatedCount: result.count, readAt }

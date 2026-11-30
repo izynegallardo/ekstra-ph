@@ -4,6 +4,7 @@ import { DatabaseService } from '../database/database.service.js';
 import { CreateTaskDto, TaskAddressInputDto } from './dto/create-task.dto.js';
 import { TaskFeedQueryDto } from './dto/task-feed-query.dto.js';
 import { AcceptTaskDto, ApplyTaskDto, TransitionTaskDto } from './dto/transition-task.dto.js';
+import { EventsGateway } from '../gateway/events.gateway.js';
 
 const ALLOWED_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   OPEN: [TaskStatus.CANCELLED],
@@ -40,7 +41,10 @@ const TASK_INCLUDE = {
 
 @Injectable()
 export class TasksService {
-  constructor(private readonly db: DatabaseService) { }
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly eventsGateway: EventsGateway
+  ) { }
 
   async create(customerId: string, dto: CreateTaskDto) {
     const category = await this.db.taskCategory.findFirst({
@@ -56,7 +60,7 @@ export class TasksService {
     const expiresAt = new Date(Date.now() + (dto.expiresInMinutes ?? 60) * 60_000);
     const handoffPin = Math.floor(1000 + Math.random() * 9000).toString();
 
-    return this.db.$transaction(async (tx) => {
+    const created = await this.db.$transaction(async (tx) => {
       const addressId = await this.resolveAddressId(tx, customerId, dto.addressId, dto.address);
       const pickupAddressId =
         dto.pickupAddressId || dto.pickupAddress
@@ -80,18 +84,22 @@ export class TasksService {
           customerId,
         },
         include: TASK_INCLUDE,
-      });
+      })
+
     });
+
+    this.eventsGateway.emitNewTaskZone(created.address.city, created.address.barangay, this.sanitizeForViewer(created));
+    return created;
   }
 
-  async listCategories() {
+  async findCategories() {
     return this.db.taskCategory.findMany({
       where: { isActive: true },
       orderBy: { sortOrder: 'asc' },
     });
   }
 
-  async getWorkerFeed(query: TaskFeedQueryDto) {
+  async findWorkerFeed(query: TaskFeedQueryDto) {
     const limit = query.limit ?? 20;
 
     // PostGIS geospatial query when worker coordinates are provided
@@ -189,7 +197,7 @@ export class TasksService {
   }
 
   async accept(taskId: string, actorId: string, dto: AcceptTaskDto) {
-    return this.db.$transaction(async (tx) => {
+    const updated = await this.db.$transaction(async (tx) => {
       const task = await tx.task.findUnique({ where: { id: taskId } });
       if (!task) throw new NotFoundException('Task not found');
 
@@ -251,15 +259,23 @@ export class TasksService {
         data: { status: ApplicationStatus.REJECTED },
       });
 
-      const updated = await tx.task.findUniqueOrThrow({
+      return tx.task.findUniqueOrThrow({
         where: { id: taskId },
         include: TASK_INCLUDE,
       });
-      return updated.customerId === actorId ? updated : this.sanitizeForViewer(updated);
+
     });
+
+    const sanitized = this.sanitizeForViewer(updated);
+    this.eventsGateway.emitTaskStatusChanged(taskId, {
+      taskId,
+      status: updated.status,
+      task: sanitized,
+    });
+    return updated.customerId === actorId ? updated : sanitized;
   }
 
-  async transitionStatus(taskId: string, actorId: string, dto: TransitionTaskDto) {
+  async updatTransitionStatus(taskId: string, actorId: string, dto: TransitionTaskDto) {
     const task = await this.db.task.findUnique({ where: { id: taskId } });
     if (!task) throw new NotFoundException('Task not found');
 
@@ -321,7 +337,7 @@ export class TasksService {
       }
     }
 
-    return this.db.$transaction(async (tx) => {
+    const updated = await this.db.$transaction(async (tx) => {
       const result = await tx.task.updateMany({
         where: { id: taskId, status: task.status },
         data
@@ -329,14 +345,21 @@ export class TasksService {
 
       if (result.count === 0) throw new ConflictException('Task status changed concurrently; please refresh and retry')
 
-      const updated = await tx.task.findUniqueOrThrow({
+      return tx.task.findUniqueOrThrow({
         where: { id: taskId },
         include: TASK_INCLUDE,
       });
 
-      return isCustomer ? updated : this.sanitizeForViewer(updated);
     })
 
+    const sanitized = this.sanitizeForViewer(updated);
+    this.eventsGateway.emitTaskStatusChanged(taskId, {
+      taskId,
+      status: updated.status,
+      task: sanitized,
+    });
+
+    return isCustomer ? updated : this.sanitizeForViewer(updated);
   }
 
   private async resolveAddressId(
