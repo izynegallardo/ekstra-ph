@@ -9,6 +9,7 @@ import { TasksModule } from './tasks/tasks.module.js'
 import { GatewayModule } from './gateway/gateway.module.js'
 import { ChatModule } from './chat/chat.module.js'
 import { PaymentsModule } from './payments/payments.module.js'
+import { ReviewsModule } from './reviews/reviews.module.js'
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { PaymentsModule } from './payments/payments.module.js'
     GatewayModule,
     ChatModule,
     PaymentsModule,
+    ReviewsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
