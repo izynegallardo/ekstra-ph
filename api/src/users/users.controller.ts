@@ -8,9 +8,7 @@ import {
   Patch,
   Post,
   Request,
-  UseGuards,
 } from '@nestjs/common'
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js'
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto.js'
 import { SubmitKycDto } from './dto/submit-kyc.dto.js'
 import { UpdateRoleDto } from './dto/update-role.dto.js'
@@ -24,7 +22,6 @@ interface AuthenticatedRequest {
   }
 }
 
-@UseGuards(JwtAuthGuard)
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}

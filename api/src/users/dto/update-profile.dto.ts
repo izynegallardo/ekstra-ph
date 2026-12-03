@@ -1,19 +1,36 @@
-import { IsOptional, IsString, IsUrl, Matches } from 'class-validator'
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Matches,
+  MaxLength,
+} from 'class-validator'
 
 export class UpdateProfileDto {
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
   @IsOptional()
   fullName?: string
 
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
   @IsOptional()
   primaryBarangay?: string
 
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
   @IsOptional()
   primaryCity?: string
 
-  @IsUrl({ require_tld: false })
+  @IsUrl({
+    protocols: ['https', 'http'],
+    require_protocol: true,
+    require_tld: false,
+  })
   @IsOptional()
   qrCodeUrl?: string
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -43,57 +44,85 @@ export class UsersService {
     }
   }
 
-  async submitKyc(userId: string, dto: SubmitKycDto) {
-    await this.ensureActiveUser(userId)
+  async submitKyc(userId: string, submitKycInput: SubmitKycDto) {
+    const user = await this.ensureActiveUser(userId)
 
+    if (
+      user.kycStatus === KycStatus.VERIFIED ||
+      user.kycStatus === KycStatus.PENDING
+    ) {
+      throw new ConflictException(
+        `KYC submission is not allowed while status is ${user.kycStatus}`,
+      )
+    }
+
+    const storageBaseUrl = this.config.get<string>('MOCK_STORAGE_BASE_URL')
+    if (storageBaseUrl) {
+      const expectedPrefix = `${storageBaseUrl.replace(/\/+$/, '')}/kyc/${userId}/`
+      if (
+        !submitKycInput.govIdUrl.startsWith(expectedPrefix) ||
+        !submitKycInput.selfieUrl.startsWith(expectedPrefix)
+      ) {
+        throw new BadRequestException(
+          'KYC document URLs must belong to your presigned upload folder',
+        )
+      }
+    }
+
+    const nodeEnvironment = (
+      this.config.get<string>('NODE_ENV') ?? ''
+    ).toLowerCase()
+    const allowDemoAutoVerify =
+      this.config.get<string>('ALLOW_DEMO_KYC_AUTOVERIFY') === 'true'
     const canAutoVerify =
-      Boolean(dto.autoVerify) &&
-      this.config.getOrThrow('NODE_ENV') !== 'production'
+      Boolean(submitKycInput.autoVerify) &&
+      allowDemoAutoVerify &&
+      nodeEnvironment !== 'production'
 
     return this.db.user.update({
       where: { id: userId },
       data: {
-        govIdUrl: dto.govIdUrl,
-        selfieUrl: dto.selfieUrl,
+        govIdUrl: submitKycInput.govIdUrl,
+        selfieUrl: submitKycInput.selfieUrl,
         kycStatus: canAutoVerify ? KycStatus.VERIFIED : KycStatus.PENDING,
       },
       select: USER_PROFILE_SELECT,
     })
   }
 
-  async createAddress(userId: string, dto: CreateAddressDto) {
-    await this.ensureActiveUser(userId)
+  async createAddress(userId: string, createAddressInput: CreateAddressDto) {
+    const previousUser = await this.ensureActiveUser(userId)
 
-    return this.db.$transaction(async (tx) => {
-      if (dto.isDefault) {
-        await tx.address.updateMany({
+    const createdAddress = await this.db.$transaction(async (transaction) => {
+      if (createAddressInput.isDefault) {
+        await transaction.address.updateMany({
           where: { userId, isDefault: true },
           data: { isDefault: false },
         })
       }
 
-      const created = await tx.address.create({
+      const created = await transaction.address.create({
         data: {
           userId,
-          label: dto.label,
-          type: dto.type,
-          isDefault: dto.isDefault ?? false,
-          house_number: dto.house_number,
-          street: dto.street,
-          barangay: dto.barangay,
-          city: dto.city,
-          province: dto.province,
-          region: dto.region,
-          postalCode: dto.postalCode,
-          landmark: dto.landmark,
-          latitude: dto.latitude,
-          longitude: dto.longitude,
+          label: createAddressInput.label,
+          type: createAddressInput.type,
+          isDefault: createAddressInput.isDefault ?? false,
+          house_number: createAddressInput.house_number,
+          street: createAddressInput.street,
+          barangay: createAddressInput.barangay,
+          city: createAddressInput.city,
+          province: createAddressInput.province,
+          region: createAddressInput.region,
+          postalCode: createAddressInput.postalCode,
+          landmark: createAddressInput.landmark,
+          latitude: createAddressInput.latitude,
+          longitude: createAddressInput.longitude,
         },
         select: ADDRESS_SELECT,
       })
 
       if (created.isDefault) {
-        await tx.user.update({
+        await transaction.user.update({
           where: { id: userId },
           data: {
             primaryBarangay: created.barangay,
@@ -104,6 +133,19 @@ export class UsersService {
 
       return created
     })
+
+    if (createdAddress.isDefault) {
+      await this.resyncWorkerZoneIfChanged(
+        userId,
+        previousUser.isOnline,
+        previousUser.primaryCity,
+        previousUser.primaryBarangay,
+        createdAddress.city,
+        createdAddress.barangay,
+      )
+    }
+
+    return createdAddress
   }
 
   async findAddresses(userId: string) {
@@ -139,6 +181,18 @@ export class UsersService {
     if (isOnline && user.activeRole !== Role.WORKER) {
       throw new BadRequestException(
         'Switch activeRole to WORKER before going online',
+      )
+    }
+
+    if (isOnline && user.kycStatus !== KycStatus.VERIFIED) {
+      throw new ForbiddenException(
+        'Complete KYC verification before going online',
+      )
+    }
+
+    if (isOnline && (!user.primaryCity || !user.primaryBarangay)) {
+      throw new BadRequestException(
+        'Set a primary city and barangay before going online',
       )
     }
 
@@ -187,42 +241,67 @@ export class UsersService {
   async updateAddress(
     userId: string,
     addressId: string,
-    dto: UpdateAddressDto,
+    updateAddressInput: UpdateAddressDto,
   ) {
+    const previousUser = await this.ensureActiveUser(userId)
     await this.ensureOwnedAddress(userId, addressId)
 
-    return this.db.$transaction(async (tx) => {
-      if (dto.isDefault) {
-        await tx.address.updateMany({
+    const updatedAddress = await this.db.$transaction(async (transaction) => {
+      if (updateAddressInput.isDefault) {
+        await transaction.address.updateMany({
           where: { userId, isDefault: true, id: { not: addressId } },
           data: { isDefault: false },
         })
       }
 
-      const updated = await tx.address.update({
+      const updated = await transaction.address.update({
         where: { id: addressId },
         data: {
-          ...(dto.label !== undefined && { label: dto.label }),
-          ...(dto.type !== undefined && { type: dto.type }),
-          ...(dto.isDefault !== undefined && { isDefault: dto.isDefault }),
-          ...(dto.house_number !== undefined && {
-            house_number: dto.house_number,
+          ...(updateAddressInput.label !== undefined && {
+            label: updateAddressInput.label,
           }),
-          ...(dto.street !== undefined && { street: dto.street }),
-          ...(dto.barangay !== undefined && { barangay: dto.barangay }),
-          ...(dto.city !== undefined && { city: dto.city }),
-          ...(dto.province !== undefined && { province: dto.province }),
-          ...(dto.region !== undefined && { region: dto.region }),
-          ...(dto.postalCode !== undefined && { postalCode: dto.postalCode }),
-          ...(dto.landmark !== undefined && { landmark: dto.landmark }),
-          ...(dto.latitude !== undefined && { latitude: dto.latitude }),
-          ...(dto.longitude !== undefined && { longitude: dto.longitude }),
+          ...(updateAddressInput.type !== undefined && {
+            type: updateAddressInput.type,
+          }),
+          ...(updateAddressInput.isDefault !== undefined && {
+            isDefault: updateAddressInput.isDefault,
+          }),
+          ...(updateAddressInput.house_number !== undefined && {
+            house_number: updateAddressInput.house_number,
+          }),
+          ...(updateAddressInput.street !== undefined && {
+            street: updateAddressInput.street,
+          }),
+          ...(updateAddressInput.barangay !== undefined && {
+            barangay: updateAddressInput.barangay,
+          }),
+          ...(updateAddressInput.city !== undefined && {
+            city: updateAddressInput.city,
+          }),
+          ...(updateAddressInput.province !== undefined && {
+            province: updateAddressInput.province,
+          }),
+          ...(updateAddressInput.region !== undefined && {
+            region: updateAddressInput.region,
+          }),
+          ...(updateAddressInput.postalCode !== undefined && {
+            postalCode: updateAddressInput.postalCode,
+          }),
+          ...(updateAddressInput.landmark !== undefined && {
+            landmark: updateAddressInput.landmark,
+          }),
+          ...(updateAddressInput.latitude !== undefined && {
+            latitude: updateAddressInput.latitude,
+          }),
+          ...(updateAddressInput.longitude !== undefined && {
+            longitude: updateAddressInput.longitude,
+          }),
         },
         select: ADDRESS_SELECT,
       })
 
       if (updated.isDefault) {
-        await tx.user.update({
+        await transaction.user.update({
           where: { id: userId },
           data: {
             primaryBarangay: updated.barangay,
@@ -233,40 +312,177 @@ export class UsersService {
 
       return updated
     })
+
+    if (updatedAddress.isDefault) {
+      await this.resyncWorkerZoneIfChanged(
+        userId,
+        previousUser.isOnline,
+        previousUser.primaryCity,
+        previousUser.primaryBarangay,
+        updatedAddress.city,
+        updatedAddress.barangay,
+      )
+    }
+
+    return updatedAddress
   }
 
-  async updateProfile(userId: string, dto: UpdateProfileDto) {
-    await this.ensureActiveUser(userId)
+  async updateProfile(userId: string, updateProfileInput: UpdateProfileDto) {
+    const previousUser = await this.ensureActiveUser(userId)
 
-    return this.db.user.update({
+    const updatedProfile = await this.db.user.update({
       where: { id: userId },
       data: {
-        ...(dto.fullName !== undefined && { fullName: dto.fullName }),
-        ...(dto.primaryBarangay !== undefined && {
-          primaryBarangay: dto.primaryBarangay,
+        ...(updateProfileInput.fullName !== undefined && {
+          fullName: updateProfileInput.fullName.trim(),
         }),
-        ...(dto.primaryCity !== undefined && { primaryCity: dto.primaryCity }),
-        ...(dto.qrCodeUrl !== undefined && { qrCodeUrl: dto.qrCodeUrl }),
-        ...(dto.payoutPhone !== undefined && { payoutPhone: dto.payoutPhone }),
+        ...(updateProfileInput.primaryBarangay !== undefined && {
+          primaryBarangay: updateProfileInput.primaryBarangay.trim(),
+        }),
+        ...(updateProfileInput.primaryCity !== undefined && {
+          primaryCity: updateProfileInput.primaryCity.trim(),
+        }),
+        ...(updateProfileInput.qrCodeUrl !== undefined && {
+          qrCodeUrl: updateProfileInput.qrCodeUrl,
+        }),
+        ...(updateProfileInput.payoutPhone !== undefined && {
+          payoutPhone: updateProfileInput.payoutPhone,
+        }),
       },
       select: USER_PROFILE_SELECT,
     })
+
+    await this.resyncWorkerZoneIfChanged(
+      userId,
+      previousUser.isOnline,
+      previousUser.primaryCity,
+      previousUser.primaryBarangay,
+      updatedProfile.primaryCity,
+      updatedProfile.primaryBarangay,
+    )
+
+    return updatedProfile
   }
 
   async deleteAddress(userId: string, addressId: string) {
-    await this.ensureOwnedAddress(userId, addressId)
+    const previousUser = await this.ensureActiveUser(userId)
+    const ownedAddress = await this.ensureOwnedAddress(userId, addressId)
 
-    await this.db.address.delete({
-      where: { id: addressId },
+    const linkedTaskCount = await this.db.task.count({
+      where: {
+        OR: [{ addressId }, { pickupAddressId: addressId }],
+      },
     })
 
+    if (linkedTaskCount > 0) {
+      throw new ConflictException(
+        'Cannot delete an address linked to existing tasks',
+      )
+    }
+
+    const nextPrimary = await this.db.$transaction(async (transaction) => {
+      await transaction.address.delete({
+        where: { id: addressId },
+      })
+
+      if (!ownedAddress.isDefault) {
+        return null
+      }
+
+      const fallbackAddress = await transaction.address.findFirst({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, city: true, barangay: true },
+      })
+
+      if (fallbackAddress) {
+        await transaction.address.update({
+          where: { id: fallbackAddress.id },
+          data: { isDefault: true },
+        })
+        await transaction.user.update({
+          where: { id: userId },
+          data: {
+            primaryCity: fallbackAddress.city,
+            primaryBarangay: fallbackAddress.barangay,
+          },
+        })
+        return {
+          city: fallbackAddress.city,
+          barangay: fallbackAddress.barangay,
+        }
+      }
+
+      await transaction.user.update({
+        where: { id: userId },
+        data: { primaryCity: null, primaryBarangay: null, isOnline: false },
+      })
+      return { city: null, barangay: null }
+    })
+
+    if (nextPrimary) {
+      await this.resyncWorkerZoneIfChanged(
+        userId,
+        previousUser.isOnline,
+        previousUser.primaryCity,
+        previousUser.primaryBarangay,
+        nextPrimary.city,
+        nextPrimary.barangay,
+      )
+    }
+
     return { deleted: true, id: addressId }
+  }
+
+  private async resyncWorkerZoneIfChanged(
+    userId: string,
+    isOnline: boolean,
+    previousCity?: string | null,
+    previousBarangay?: string | null,
+    nextCity?: string | null,
+    nextBarangay?: string | null,
+  ) {
+    if (!isOnline) {
+      return
+    }
+
+    const zoneChanged =
+      previousCity !== nextCity || previousBarangay !== nextBarangay
+    if (!zoneChanged) {
+      return
+    }
+
+    if (previousCity && previousBarangay) {
+      await this.eventsGateway.syncWorkerZone(
+        userId,
+        false,
+        previousCity,
+        previousBarangay,
+      )
+    }
+
+    if (nextCity && nextBarangay) {
+      await this.eventsGateway.syncWorkerZone(
+        userId,
+        true,
+        nextCity,
+        nextBarangay,
+      )
+    }
   }
 
   private async ensureActiveUser(userId: string) {
     const user = await this.db.user.findFirst({
       where: { id: userId, deletedAt: null },
-      select: { id: true, roles: true, activeRole: true },
+      select: {
+        id: true,
+        roles: true,
+        activeRole: true,
+        kycStatus: true,
+        isOnline: true,
+        primaryCity: true,
+        primaryBarangay: true,
+      },
     })
 
     if (!user) {
@@ -279,7 +495,7 @@ export class UsersService {
   private async ensureOwnedAddress(userId: string, addressId: string) {
     const address = await this.db.address.findFirst({
       where: { id: addressId, userId },
-      select: { id: true },
+      select: { id: true, isDefault: true },
     })
 
     if (!address) {
