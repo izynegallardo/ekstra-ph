@@ -88,7 +88,7 @@ async function main() {
         create: {
             fullName: 'Juan Dela Cruz',
             phone: '09184445566',
-            email: 'juan.worker@google.com',
+            email: 'juan.worker@gmail.com',
             passwordHash: demoPasswordHash,
             roles: [Role.CUSTOMER, Role.WORKER],
             activeRole: Role.WORKER,
@@ -264,7 +264,7 @@ async function main() {
                     create: [
                         {
                             type: MessageType.TEXT,
-                            content: 'On the way na po ako sa palengke Maam Maria!',
+                            content: "On the way na po ako sa palengke Ma'am Maria!",
                             senderId: workerJuan.id,
                         },
                         {
@@ -303,9 +303,9 @@ async function main() {
 
     console.log('Seeded Ekstra categories, demo users, tasks, payments, and reviews.')
     console.log('Demo Login Password (all accounts): EkstraDemo123!')
-    console.log('  Customer : maria.customer@ekstra.ph (09171112233)')
-    console.log('  Worker   : juan.worker@ekstra.ph    (09184445566)')
-    console.log('  Dual-Role: paolo.demo@ekstra.ph     (09197778899)')
+    console.log('  Customer : maria.customer@gmail.com (09171112233)')
+    console.log('  Worker   : juan.worker@gmail.com    (09184445566)')
+    console.log('  Dual-Role: paolo.demo@gmail.com     (09197778899)')
 }
 
 main()
