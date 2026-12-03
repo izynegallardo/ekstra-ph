@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -10,11 +11,27 @@ import { DatabaseService } from '../database/database.service.js'
 import { PaymongoClient } from './paymongo.client.js'
 import { ChatService } from '../chat/chat.service.js'
 import { EventsGateway } from '../gateway/events.gateway.js'
-import { EscrowStatus, Prisma, TaskStatus } from '@prisma/client'
+import { EscrowStatus, Prisma, Role, TaskStatus } from '@prisma/client'
 import { SubmitReceiptDto } from './dto/submit-receipt.dto.js'
 import { RefundPaymentDto, SettlePaymentDto } from './dto/settle-payment.dto.js'
 
 const ESCROW_METHODS = new Set(['IN_APP_WALLET', 'GCASH', 'MAYA', 'QRPH'])
+const NON_PAYABLE_TASK_STATUSES = new Set<TaskStatus>([
+  TaskStatus.COMPLETED,
+  TaskStatus.CANCELLED,
+  TaskStatus.NO_SHOW,
+  TaskStatus.DISPUTED,
+])
+const RECEIPT_ALLOWED_TASK_STATUSES = new Set<TaskStatus>([
+  TaskStatus.ASSIGNED,
+  TaskStatus.PURCHASING,
+])
+const FINALIZED_ESCROW_STATUSES = new Set<EscrowStatus>([
+  EscrowStatus.RELEASED,
+  EscrowStatus.PARTIALLY_REFUNDED,
+  EscrowStatus.REFUNDED,
+  EscrowStatus.FROZEN,
+])
 
 @Injectable()
 export class PaymentsService {
@@ -25,7 +42,11 @@ export class PaymentsService {
     private readonly eventsGateway: EventsGateway,
   ) {}
 
-  async create(taskId: string, customerId: string, dto: CreatePaymentDto) {
+  async create(
+    taskId: string,
+    customerId: string,
+    createPaymentInput: CreatePaymentDto,
+  ) {
     const task = await this.db.task.findUnique({
       where: { id: taskId },
       include: {
@@ -44,10 +65,17 @@ export class PaymentsService {
     if (!task) throw new NotFoundException('Task not found')
     if (task.customerId !== customerId)
       throw new ForbiddenException('Only task customer can initiate payment')
-    if (task.status === TaskStatus.CANCELLED)
-      throw new BadRequestException('Cannot pay for cancelled task')
+    if (NON_PAYABLE_TASK_STATUSES.has(task.status))
+      throw new BadRequestException(
+        `Cannot initiate payment for a task in ${task.status} status`,
+      )
+    if (task.payment && task.payment.escrowStatus !== EscrowStatus.UNPAID) {
+      throw new ConflictException(
+        `Payment is already in ${task.payment.escrowStatus} status and cannot be overwritten`,
+      )
+    }
 
-    const method = dto.method ?? task.paymentMethod ?? 'COD'
+    const method = createPaymentInput.method ?? task.paymentMethod ?? 'COD'
     const totalEscrowCentavos =
       task.budgetCentavos + (task.itemBudgetCentavos ?? 0)
 
@@ -127,7 +155,7 @@ export class PaymentsService {
 
     const eventType: string | undefined = payload?.data?.attributes?.type
     if (eventType !== 'checkout_session.payment.paid')
-      return { received: true, ignore: true, eventType }
+      return { received: true, ignored: true, eventType }
 
     const checkoutData = payload?.data?.attributes?.data
     const providerRefId: string | undefined = checkoutData?.id
@@ -135,25 +163,80 @@ export class PaymentsService {
       checkoutData?.attributes?.metadata?.taskId ??
       checkoutData?.attributes?.reference_number
 
+    if (!providerRefId && !taskIdFromMetadata) {
+      throw new BadRequestException(
+        'Webhook payload missing providerRefId and taskId metadata',
+      )
+    }
+
     const existingPayment = await this.db.payment.findFirst({
       where: {
-        OR: [
-          ...(providerRefId ? [{ providerRefId }] : []),
-          ...(taskIdFromMetadata ? [{ taskId: taskIdFromMetadata }] : []),
-        ],
+        ...(providerRefId && taskIdFromMetadata
+          ? {
+              OR: [
+                { providerRefId, taskId: taskIdFromMetadata },
+                { providerRefId },
+              ],
+            }
+          : providerRefId
+            ? { providerRefId }
+            : { taskId: taskIdFromMetadata }),
+      },
+      include: {
+        task: {
+          include: {
+            category: {
+              select: { id: true, slug: true, label: true, icon: true },
+            },
+            address: {
+              select: {
+                barangay: true,
+                city: true,
+                province: true,
+                region: true,
+                latitude: true,
+                longitude: true,
+              },
+            },
+          },
+        },
       },
     })
 
     if (!existingPayment)
       throw new NotFoundException('Matching payment record not found')
 
-    // Idempotent guard: PayMongo retries webhooks up to 12 times
-    if (existingPayment.escrowStatus !== EscrowStatus.UNPAID) {
-      return { received: true, idempotent: true, payment: existingPayment }
+    if (!ESCROW_METHODS.has(existingPayment.method)) {
+      throw new BadRequestException(
+        'Webhook payment does not correspond to an escrow payment method',
+      )
     }
 
-    const updatedPayment = await this.db.payment.update({
-      where: { id: existingPayment.id },
+    // Verify paid amount and currency when present in PayMongo webhook payload
+    const firstPaymentAttributes =
+      checkoutData?.attributes?.payments?.[0]?.attributes
+    const paidAmountCentavos: number | undefined =
+      firstPaymentAttributes?.amount ??
+      checkoutData?.attributes?.line_items?.[0]?.amount
+    const paidCurrency: string | undefined =
+      firstPaymentAttributes?.currency ??
+      checkoutData?.attributes?.line_items?.[0]?.currency
+
+    if (
+      paidAmountCentavos !== undefined &&
+      paidAmountCentavos !== existingPayment.amountCentavos
+    ) {
+      throw new BadRequestException(
+        'Webhook paid amount does not match expected escrow amount',
+      )
+    }
+    if (paidCurrency !== undefined && paidCurrency.toUpperCase() !== 'PHP') {
+      throw new BadRequestException('Unsupported payment currency')
+    }
+
+    // Atomic idempotency guard: PayMongo retries webhooks up to 12 times
+    const transitionResult = await this.db.payment.updateMany({
+      where: { id: existingPayment.id, escrowStatus: EscrowStatus.UNPAID },
       data: {
         escrowStatus: EscrowStatus.HELD,
         heldAt: new Date(),
@@ -162,13 +245,48 @@ export class PaymentsService {
       },
     })
 
+    if (transitionResult.count === 0) {
+      return { received: true, idempotent: true, payment: existingPayment }
+    }
+
+    const updatedPayment = await this.db.payment.findUniqueOrThrow({
+      where: { id: existingPayment.id },
+    })
+
     this.eventsGateway.emitPaymentUpdated(existingPayment.taskId, {
       taskId: existingPayment.taskId,
       payment: updatedPayment,
     })
+
+    // Broadcast OPEN escrow task to barangay workers now that funds are HELD
+    if (
+      existingPayment.task.status === TaskStatus.OPEN &&
+      existingPayment.task.address
+    ) {
+      this.eventsGateway.emitNewTaskZone(
+        existingPayment.task.address.city,
+        existingPayment.task.address.barangay,
+        {
+          id: existingPayment.task.id,
+          title: existingPayment.task.title,
+          description: existingPayment.task.description,
+          budgetCentavos: existingPayment.task.budgetCentavos,
+          itemBudgetCentavos: existingPayment.task.itemBudgetCentavos,
+          paymentMethod: existingPayment.task.paymentMethod,
+          category: existingPayment.task.category,
+          address: existingPayment.task.address,
+        },
+      )
+    }
+
+    return { received: true, payment: updatedPayment }
   }
 
-  async findByTaskId(taskId: string, viewerId: string) {
+  async findByTaskId(
+    taskId: string,
+    viewerId: string,
+    viewerRoles: Role[] = [],
+  ) {
     const task = await this.db.task.findUnique({
       where: { id: taskId },
       include: {
@@ -185,8 +303,13 @@ export class PaymentsService {
     })
 
     if (!task) throw new NotFoundException('Task was not found')
-    if (task.customerId !== viewerId && task.workerId !== viewerId) {
-      throw new ForbiddenException('You are not participant of this task')
+    const isAdmin = viewerRoles.includes(Role.ADMIN)
+    if (
+      task.customerId !== viewerId &&
+      task.workerId !== viewerId &&
+      !isAdmin
+    ) {
+      throw new ForbiddenException('You are not a participant of this task')
     }
 
     return {
@@ -213,18 +336,46 @@ export class PaymentsService {
   ) {
     const task = await this.db.task.findUnique({
       where: { id: taskId },
-      include: { payment: true },
+      include: {
+        payment: true,
+        worker: { select: { abonoLimitCentavos: true } },
+      },
     })
 
     if (!task) throw new NotFoundException('Task not found')
     if (task.workerId !== workerId)
       throw new ForbiddenException('Only assigned worker can submit receipt')
+    if (!RECEIPT_ALLOWED_TASK_STATUSES.has(task.status)) {
+      throw new BadRequestException(
+        `Cannot submit receipt while task is in ${task.status} status`,
+      )
+    }
     if (
-      task.itemBudgetCentavos !== null &&
-      receiptInput.itemReceiptCentavos > task.itemBudgetCentavos
+      task.payment &&
+      FINALIZED_ESCROW_STATUSES.has(task.payment.escrowStatus)
     ) {
       throw new BadRequestException(
+        `Cannot submit receipt when payment is ${task.payment.escrowStatus}`,
+      )
+    }
+    if (task.itemBudgetCentavos === null) {
+      throw new BadRequestException(
+        'Receipts can only be submitted for tasks with a Pabili item budget',
+      )
+    }
+    const itemBudgetCentavos = task.itemBudgetCentavos
+    if (receiptInput.itemReceiptCentavos > itemBudgetCentavos) {
+      throw new BadRequestException(
         'Receipt total exceeds the agreed Pabili item budget',
+      )
+    }
+    if (
+      task.pabiliFundingMethod === 'WORKER_ABONO' &&
+      task.worker &&
+      receiptInput.itemReceiptCentavos > task.worker.abonoLimitCentavos
+    ) {
+      throw new BadRequestException(
+        'Receipt total exceeds the worker abono limit',
       )
     }
 
@@ -241,7 +392,7 @@ export class PaymentsService {
         where: { taskId },
         create: {
           taskId,
-          amountCentavos: task.budgetCentavos + (task.itemBudgetCentavos ?? 0),
+          amountCentavos: task.budgetCentavos + itemBudgetCentavos,
           itemReceiptCentavos: receiptInput.itemReceiptCentavos,
           method: task.paymentMethod ?? 'COD',
           escrowStatus: EscrowStatus.UNPAID,
@@ -280,7 +431,7 @@ export class PaymentsService {
 
     return {
       payment: updatedPayment,
-      receiptUrl: receiptInput,
+      receiptUrl: receiptInput.receiptUrl,
       breakdown: this.buildSettlementBreakdown(task, updatedPayment),
     }
   }
@@ -301,27 +452,49 @@ export class PaymentsService {
     if (!isCustomer && !isWorker) {
       throw new ForbiddenException('You are not a participant of this task')
     }
+
     if (
-      task.status !== TaskStatus.COMPLETED &&
-      task.status !== TaskStatus.ARRIVED
+      task.payment &&
+      FINALIZED_ESCROW_STATUSES.has(task.payment.escrowStatus)
     ) {
-      throw new BadRequestException(
-        'Payment can only be settled once the worker has arrived or completed the task',
+      throw new ConflictException(
+        `Payment is already finalized (${task.payment.escrowStatus})`,
       )
     }
 
     const method = task.payment?.method ?? task.paymentMethod ?? 'COD'
     const isEscrow = ESCROW_METHODS.has(method)
 
-    if (isEscrow && !isCustomer) {
-      throw new ForbiddenException(
-        'Only the customer can release escrowed funds',
-      )
-    }
-    if (isEscrow && task.payment?.escrowStatus !== EscrowStatus.HELD) {
-      throw new BadRequestException(
-        'Escrow funds must be HELD before they can be released',
-      )
+    if (isEscrow) {
+      if (
+        task.status !== TaskStatus.COMPLETED &&
+        task.status !== TaskStatus.ARRIVED
+      ) {
+        throw new BadRequestException(
+          'Escrow payment can only be settled once the worker has arrived or completed the task',
+        )
+      }
+      if (!isCustomer) {
+        throw new ForbiddenException(
+          'Only the customer can release escrowed funds',
+        )
+      }
+      if (task.payment?.escrowStatus !== EscrowStatus.HELD) {
+        throw new BadRequestException(
+          'Escrow funds must be HELD before they can be released',
+        )
+      }
+    } else {
+      if (task.status !== TaskStatus.COMPLETED) {
+        throw new BadRequestException(
+          'Cash or Direct QR payment can only be settled after the task is COMPLETED',
+        )
+      }
+      if (!isWorker) {
+        throw new ForbiddenException(
+          'Only the assigned worker can confirm receipt of COD or Direct QR payment',
+        )
+      }
     }
 
     const verifiedItemCentavos =
@@ -333,29 +506,65 @@ export class PaymentsService {
     const refundedCentavos = isEscrow
       ? Math.max(0, escrowedTotal - releasedCentavos)
       : 0
+    const nextEscrowStatus =
+      isEscrow && refundedCentavos > 0
+        ? EscrowStatus.PARTIALLY_REFUNDED
+        : EscrowStatus.RELEASED
 
-    const settledPayment = await this.db.payment.upsert({
-      where: { taskId },
-      create: {
-        taskId,
-        amountCentavos: escrowedTotal,
-        itemReceiptCentavos: verifiedItemCentavos || null,
-        releasedCentavos,
-        refundedCentavos: refundedCentavos || null,
-        method,
-        escrowStatus: EscrowStatus.RELEASED,
-        releasedAt: new Date(),
-        ...(settlementInput.referenceNote && {
-          providerPayload: { referenceNote: settlementInput.referenceNote },
-        }),
-      },
-      update: {
-        releasedCentavos,
-        refundedCentavos: refundedCentavos || null,
-        escrowStatus: EscrowStatus.RELEASED,
-        releasedAt: new Date(),
-        ...(refundedCentavos > 0 && { refundedAt: new Date() }),
-      },
+    const existingPayload =
+      task.payment?.providerPayload &&
+      typeof task.payment.providerPayload === 'object' &&
+      !Array.isArray(task.payment.providerPayload)
+        ? (task.payment.providerPayload as Record<string, unknown>)
+        : {}
+
+    const nextPayload: Prisma.InputJsonValue | undefined =
+      settlementInput.referenceNote
+        ? {
+            ...existingPayload,
+            referenceNote: settlementInput.referenceNote,
+          }
+        : undefined
+
+    const settledPayment = await this.db.$transaction(async (transaction) => {
+      if (task.payment) {
+        const expectedStatus = isEscrow
+          ? EscrowStatus.HELD
+          : EscrowStatus.UNPAID
+        const updatedCount = await transaction.payment.updateMany({
+          where: { id: task.payment.id, escrowStatus: expectedStatus },
+          data: {
+            releasedCentavos,
+            refundedCentavos: refundedCentavos || null,
+            escrowStatus: nextEscrowStatus,
+            releasedAt: new Date(),
+            ...(refundedCentavos > 0 && { refundedAt: new Date() }),
+            ...(nextPayload && { providerPayload: nextPayload }),
+          },
+        })
+        if (updatedCount.count === 0) {
+          throw new ConflictException(
+            'Payment was already settled or modified concurrently',
+          )
+        }
+        return transaction.payment.findUniqueOrThrow({
+          where: { id: task.payment.id },
+        })
+      }
+
+      return transaction.payment.create({
+        data: {
+          taskId,
+          amountCentavos: escrowedTotal,
+          itemReceiptCentavos: verifiedItemCentavos || null,
+          releasedCentavos,
+          refundedCentavos: refundedCentavos || null,
+          method,
+          escrowStatus: nextEscrowStatus,
+          releasedAt: new Date(),
+          ...(nextPayload && { providerPayload: nextPayload }),
+        },
+      })
     })
 
     this.eventsGateway.emitPaymentUpdated(taskId, {
@@ -373,6 +582,7 @@ export class PaymentsService {
     taskId: string,
     actorId: string,
     refundInput: RefundPaymentDto,
+    actorRoles: Role[] = [],
   ) {
     const task = await this.db.task.findUnique({
       where: { id: taskId },
@@ -380,29 +590,92 @@ export class PaymentsService {
     })
 
     if (!task) throw new NotFoundException('Task not found')
-    if (task.customerId !== actorId && task.workerId !== actorId) {
+    const isCustomer = task.customerId === actorId
+    const isWorker = task.workerId === actorId
+    const isAdmin = actorRoles.includes(Role.ADMIN)
+
+    if (!isCustomer && !isWorker && !isAdmin) {
       throw new ForbiddenException('You are not a participant of this task')
     }
     if (!task.payment) {
       throw new NotFoundException('No payment record exists for this task')
     }
-    if (task.payment.escrowStatus === EscrowStatus.RELEASED) {
-      throw new BadRequestException('Released payments cannot be refunded')
+
+    const currentStatus = task.payment.escrowStatus
+
+    if (refundInput.freezeOnly) {
+      if (task.status !== TaskStatus.DISPUTED && !isAdmin) {
+        throw new BadRequestException(
+          'Escrow can only be frozen when the task is DISPUTED',
+        )
+      }
+      if (currentStatus !== EscrowStatus.HELD) {
+        throw new BadRequestException(
+          `Only HELD escrow payments can be frozen (current status: ${currentStatus})`,
+        )
+      }
+    } else {
+      if (currentStatus === EscrowStatus.FROZEN) {
+        if (!isAdmin) {
+          throw new ForbiddenException(
+            'Only an administrator can refund a frozen disputed payment',
+          )
+        }
+      } else if (currentStatus === EscrowStatus.HELD) {
+        const isCleanPrePurchaseCancel =
+          task.status === TaskStatus.CANCELLED &&
+          !task.purchasedAt &&
+          !task.receiptUrl
+        if (!isCleanPrePurchaseCancel && !isAdmin) {
+          throw new BadRequestException(
+            'Held escrow can only be refunded on a pre-purchase cancelled task or by an administrator',
+          )
+        }
+      } else {
+        throw new BadRequestException(
+          `Payments in ${currentStatus} status cannot be refunded`,
+        )
+      }
     }
 
     const nextStatus = refundInput.freezeOnly
       ? EscrowStatus.FROZEN
       : EscrowStatus.REFUNDED
 
-    const updatedPayment = await this.db.payment.update({
-      where: { id: task.payment.id },
-      data: {
-        escrowStatus: nextStatus,
-        ...(nextStatus === EscrowStatus.REFUNDED && {
-          refundedCentavos: task.payment.amountCentavos,
-          refundedAt: new Date(),
-        }),
-      },
+    const existingPayload =
+      task.payment.providerPayload &&
+      typeof task.payment.providerPayload === 'object' &&
+      !Array.isArray(task.payment.providerPayload)
+        ? (task.payment.providerPayload as Record<string, unknown>)
+        : {}
+
+    const updatedPayment = await this.db.$transaction(async (transaction) => {
+      const updatedCount = await transaction.payment.updateMany({
+        where: { id: task.payment!.id, escrowStatus: currentStatus },
+        data: {
+          escrowStatus: nextStatus,
+          ...(nextStatus === EscrowStatus.REFUNDED && {
+            refundedCentavos: task.payment!.amountCentavos,
+            refundedAt: new Date(),
+          }),
+          ...(refundInput.reason && {
+            providerPayload: {
+              ...existingPayload,
+              refundReason: refundInput.reason,
+            } as Prisma.InputJsonValue,
+          }),
+        },
+      })
+
+      if (updatedCount.count === 0) {
+        throw new ConflictException(
+          'Payment status changed concurrently; please refresh and retry',
+        )
+      }
+
+      return transaction.payment.findUniqueOrThrow({
+        where: { id: task.payment!.id },
+      })
     })
 
     this.eventsGateway.emitPaymentUpdated(taskId, {
@@ -433,7 +706,7 @@ export class PaymentsService {
       verifiedItemCentavos,
       totalPayableCentavos,
       releasedCentavos: payment?.releasedCentavos ?? null,
-      refundCentavos: payment?.refundedCentavos ?? null,
+      refundedCentavos: payment?.refundedCentavos ?? null,
     }
   }
 }

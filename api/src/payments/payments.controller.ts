@@ -5,7 +5,6 @@ import {
   Body,
   Patch,
   Param,
-  UseGuards,
   Request,
   ParseUUIDPipe,
   type RawBodyRequest,
@@ -13,31 +12,36 @@ import {
   Headers,
   BadRequestException,
 } from '@nestjs/common'
+import { Role } from '@prisma/client'
 import { PaymentsService } from './payments.service.js'
 import { CreatePaymentDto } from './dto/create-payment.dto.js'
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js'
 import { Request as ExpressRequest } from 'express'
 import { SubmitReceiptDto } from './dto/submit-receipt.dto.js'
 import { RefundPaymentDto, SettlePaymentDto } from './dto/settle-payment.dto.js'
+import { Public } from '../auth/decorators/public.decorator.js'
 
 interface AuthenticatedRequest {
-  user: { id: string }
+  user: { id: string; roles: Role[] }
 }
 
 @Controller('payments')
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
-  @UseGuards(JwtAuthGuard)
   @Post('tasks/:taskId')
   create(
     @Request() request: AuthenticatedRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
-    @Body() dto: CreatePaymentDto,
+    @Body() createPaymentInput: CreatePaymentDto,
   ) {
-    return this.paymentsService.create(taskId, request.user.id, dto)
+    return this.paymentsService.create(
+      taskId,
+      request.user.id,
+      createPaymentInput,
+    )
   }
 
+  @Public()
   @Post('webhooks/paymongo')
   createPaymongoWebhook(
     @Req() request: RawBodyRequest<ExpressRequest>,
@@ -53,26 +57,31 @@ export class PaymentsController {
     )
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get('tasks/:taskId')
   findByTaskId(
     @Request() request: AuthenticatedRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
   ) {
-    return this.paymentsService.findByTaskId(taskId, request.user.id)
+    return this.paymentsService.findByTaskId(
+      taskId,
+      request.user.id,
+      request.user.roles,
+    )
   }
 
-  @UseGuards(JwtAuthGuard)
   @Patch('tasks/:taskId/receipt')
   updateReceipt(
     @Request() request: AuthenticatedRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
-    @Body() dto: SubmitReceiptDto,
+    @Body() submitReceiptInput: SubmitReceiptDto,
   ) {
-    return this.paymentsService.updateReceipt(taskId, request.user.id, dto)
+    return this.paymentsService.updateReceipt(
+      taskId,
+      request.user.id,
+      submitReceiptInput,
+    )
   }
 
-  @UseGuards(JwtAuthGuard)
   @Patch('tasks/:taskId/settle')
   updateSettlement(
     @Request() request: AuthenticatedRequest,
@@ -86,7 +95,6 @@ export class PaymentsController {
     )
   }
 
-  @UseGuards(JwtAuthGuard)
   @Patch('tasks/:taskId/refund')
   updateRefund(
     @Request() request: AuthenticatedRequest,
@@ -97,6 +105,7 @@ export class PaymentsController {
       taskId,
       request.user.id,
       refundInput,
+      request.user.roles,
     )
   }
 }

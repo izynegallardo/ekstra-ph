@@ -6,7 +6,8 @@ import { PaymongoClient } from './paymongo.client.js'
 
 @Module({
   imports: [ChatModule],
-  controllers: [PaymentsController, PaymongoClient],
-  providers: [PaymentsService],
+  controllers: [PaymentsController],
+  providers: [PaymentsService, PaymongoClient],
+  exports: [PaymentsService],
 })
 export class PaymentsModule {}

@@ -112,8 +112,9 @@ export class PaymongoClient {
       .get<string>('PAYMONGO_WEBHOOK_SECRET')
       ?.trim()
 
-    if (!webhookSecret)
-      return this.configService.get<string>('NODE_ENV') !== 'production'
+    if (!webhookSecret) {
+      return this.configService.get<string>('NODE_ENV') === 'test'
+    }
 
     if (!signatureHeader) return false
 
@@ -125,11 +126,20 @@ export class PaymongoClient {
 
     const timestamp = parsedParts['t']
     const isProduction =
-      this.configService.get<string>('NODE_ENV') === 'production'
+      (this.configService.get<string>('NODE_ENV') ?? '').toLowerCase() ===
+      'production'
     const expectedSignature = isProduction
       ? parsedParts['li']
       : parsedParts['te']
     if (!timestamp || !expectedSignature) return false
+
+    // Prevent replay attacks: reject timestamps outside a ±5 minute window
+    const parsedTimestamp = Number(timestamp)
+    if (!Number.isInteger(parsedTimestamp)) return false
+    const currentUnixSeconds = Math.floor(Date.now() / 1000)
+    if (Math.abs(currentUnixSeconds - parsedTimestamp) > 300) return false
+
+    if (!/^[0-9a-f]+$/i.test(expectedSignature)) return false
 
     const signedPayload = `${timestamp}.${rawBody}`
     const computedSignature = createHmac('sha256', webhookSecret)
