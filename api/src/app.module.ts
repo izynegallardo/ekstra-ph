@@ -10,6 +10,8 @@ import { GatewayModule } from './gateway/gateway.module.js'
 import { ChatModule } from './chat/chat.module.js'
 import { PaymentsModule } from './payments/payments.module.js'
 import { ReviewsModule } from './reviews/reviews.module.js'
+import { APP_GUARD } from '@nestjs/core'
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js'
 
 @Module({
   imports: [
@@ -24,6 +26,6 @@ import { ReviewsModule } from './reviews/reviews.module.js'
     ReviewsModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: JwtAuthGuard }],
 })
 export class AppModule {}

@@ -10,7 +10,7 @@ async function bootstrap() {
   if (!redisUrl) throw new Error('REDIS_URL is missing')
 
   const port = process.env.API_PORT
-  if (!port) throw new Error('API_URL is missing')
+  if (!port) throw new Error('API_PORT is missing')
 
   const application = await NestFactory.create<NestExpressApplication>(
     AppModule,
@@ -20,6 +20,7 @@ async function bootstrap() {
   application.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
+      forbidNonWhitelisted: true,
       transform: true,
     }),
   )

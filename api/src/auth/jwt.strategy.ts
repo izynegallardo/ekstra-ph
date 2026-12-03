@@ -18,8 +18,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: { sub: string; phone: string; role: string }) {
-    const user = await this.db.user.findUnique({
-      where: { id: payload.sub },
+    const user = await this.db.user.findFirst({
+      where: { id: payload.sub, deletedAt: null },
       select: {
         id: true,
         fullName: true,

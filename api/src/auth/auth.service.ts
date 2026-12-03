@@ -3,13 +3,19 @@ import {
   ConflictException,
   UnauthorizedException,
 } from '@nestjs/common'
-import { Role } from '@prisma/client'
+import { Prisma, Role } from '@prisma/client'
 import { CreateAuthDto } from './dto/create-auth.dto.js'
 import { LoginAuthDto } from './dto/login-auth.dto.js'
 import { UpdateAuthDto } from './dto/update-auth.dto.js'
 import { DatabaseService } from '../database/database.service.js'
+import { USER_PROFILE_SELECT } from '../database/selects/user.select.js'
 import { JwtService } from '@nestjs/jwt'
 import * as argon2 from 'argon2'
+
+const SELF_ASSIGNABLE_ROLES: ReadonlySet<Role> = new Set([
+  Role.CUSTOMER,
+  Role.WORKER,
+])
 
 @Injectable()
 export class AuthService {
@@ -18,74 +24,95 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async create(dto: CreateAuthDto) {
-    const existing = await this.db.user.findFirst({
+  async create(createAuthInput: CreateAuthDto) {
+    const normalizedPhone = this.normalizePhilippinePhone(createAuthInput.phone)
+    const phoneVariants = this.getPhoneVariants(normalizedPhone)
+    const normalizedEmail = createAuthInput.email?.trim().toLowerCase()
+
+    const existingUser = await this.db.user.findFirst({
       where: {
         OR: [
-          { phone: dto.phone },
-          ...(dto.email ? [{ email: dto.email }] : []),
+          { phone: { in: phoneVariants } },
+          ...(normalizedEmail ? [{ email: normalizedEmail }] : []),
         ],
       },
     })
 
-    if (existing)
+    if (existingUser)
       throw new ConflictException('Phone number or email already in use')
 
-    const passwordHash = await argon2.hash(dto.password)
+    const passwordHash = await argon2.hash(createAuthInput.password)
 
-    const roles =
-      dto.roles && dto.roles.length > 0 ? dto.roles : [Role.CUSTOMER]
+    const sanitizedRoles = Array.from(
+      new Set(
+        (createAuthInput.roles ?? []).filter((role) =>
+          SELF_ASSIGNABLE_ROLES.has(role),
+        ),
+      ),
+    )
+    const roles = sanitizedRoles.length > 0 ? sanitizedRoles : [Role.CUSTOMER]
     const activeRole = roles[0]
 
-    const user = await this.db.user.create({
-      data: {
-        fullName: dto.fullName,
-        phone: dto.phone,
-        email: dto.email,
-        passwordHash,
-        primaryBarangay: dto.barangay,
-        primaryCity: dto.city,
-        roles,
-        activeRole,
-        addresses: {
-          create: {
-            house_number: dto.house_number,
-            street: dto.street,
-            barangay: dto.barangay,
-            city: dto.city,
-            province: dto.province,
-            latitude: dto.latitude,
-            longitude: dto.longitude,
-            isDefault: true,
+    let user
+    try {
+      user = await this.db.user.create({
+        data: {
+          fullName: createAuthInput.fullName.trim(),
+          phone: normalizedPhone,
+          email: normalizedEmail,
+          passwordHash,
+          primaryBarangay: createAuthInput.barangay.trim(),
+          primaryCity: createAuthInput.city.trim(),
+          roles,
+          activeRole,
+          addresses: {
+            create: {
+              house_number: createAuthInput.house_number,
+              street: createAuthInput.street,
+              barangay: createAuthInput.barangay.trim(),
+              city: createAuthInput.city.trim(),
+              province: createAuthInput.province,
+              latitude: createAuthInput.latitude,
+              longitude: createAuthInput.longitude,
+              isDefault: true,
+            },
           },
         },
-      },
-      select: {
-        id: true,
-        fullName: true,
-        phone: true,
-        email: true,
-        roles: true,
-        activeRole: true,
-        kycStatus: true,
-        primaryBarangay: true,
-        primaryCity: true,
-        createdAt: true,
-        addresses: {
-          select: {
-            id: true,
-            house_number: true,
-            street: true,
-            barangay: true,
-            city: true,
-            province: true,
-            latitude: true,
-            longitude: true,
-            isDefault: true,
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          email: true,
+          roles: true,
+          activeRole: true,
+          kycStatus: true,
+          primaryBarangay: true,
+          primaryCity: true,
+          createdAt: true,
+          addresses: {
+            select: {
+              id: true,
+              house_number: true,
+              street: true,
+              barangay: true,
+              city: true,
+              province: true,
+              latitude: true,
+              longitude: true,
+              isDefault: true,
+            },
           },
         },
-      },
-    })
+      })
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Phone number or email already in use')
+      }
+      throw error
+    }
 
     const token = this.generateToken(user.id, user.phone, user.activeRole)
     return { user, accessToken: token }
@@ -99,16 +126,27 @@ export class AuthService {
     return `This action returns a #${id} auth`
   }
 
-  async login(dto: LoginAuthDto) {
+  async login(loginInput: LoginAuthDto) {
+    const trimmedIdentifier = loginInput.identifier.trim()
+    const normalizedEmail = trimmedIdentifier.toLowerCase()
+    const phoneVariants = this.getPhoneVariants(
+      this.normalizePhilippinePhone(trimmedIdentifier),
+    )
+
     const user = await this.db.user.findFirst({
       where: {
-        OR: [{ phone: dto.identifier }, { email: dto.identifier }],
+        deletedAt: null,
+        OR: [{ phone: { in: phoneVariants } }, { email: normalizedEmail }],
+      },
+      select: {
+        ...USER_PROFILE_SELECT,
+        passwordHash: true,
       },
     })
 
     if (!user) throw new UnauthorizedException('Invalid credentials')
 
-    const isMatch = await argon2.verify(user.passwordHash, dto.password)
+    const isMatch = await argon2.verify(user.passwordHash, loginInput.password)
     if (!isMatch) throw new UnauthorizedException('Invalid credentials')
 
     const token = this.generateToken(user.id, user.phone, user.activeRole)
@@ -117,12 +155,27 @@ export class AuthService {
     return { user: safeUser, accessToken: token }
   }
 
-  update(id: number, _dto: UpdateAuthDto) {
+  update(id: number, _updateAuthInput: UpdateAuthDto) {
     return `This action updates a #${id} auth`
   }
 
   remove(id: number) {
     return `This action removes a #${id} auth`
+  }
+
+  private normalizePhilippinePhone(phone: string): string {
+    const trimmed = phone.trim()
+    if (trimmed.startsWith('+639') && trimmed.length === 13) {
+      return `0${trimmed.slice(3)}`
+    }
+    return trimmed
+  }
+
+  private getPhoneVariants(normalizedPhone: string): string[] {
+    if (normalizedPhone.startsWith('09') && normalizedPhone.length === 11) {
+      return [normalizedPhone, `+63${normalizedPhone.slice(1)}`]
+    }
+    return [normalizedPhone]
   }
 
   private generateToken(userId: string, phone: string, role: string) {

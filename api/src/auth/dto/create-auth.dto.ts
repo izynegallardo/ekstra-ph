@@ -4,9 +4,12 @@ import {
   IsOptional,
   IsEmail,
   MinLength,
-  IsEnum,
+  MaxLength,
+  IsIn,
   IsArray,
   IsNumber,
+  Min,
+  Max,
   Matches,
 } from 'class-validator'
 import { Role } from '@prisma/client'
@@ -14,6 +17,7 @@ import { Role } from '@prisma/client'
 export class CreateAuthDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   fullName: string
 
   @IsString()
@@ -28,7 +32,8 @@ export class CreateAuthDto {
   email?: string
 
   @IsString()
-  @MinLength(3)
+  @MinLength(8)
+  @MaxLength(128)
   password: string
 
   @IsString()
@@ -49,18 +54,22 @@ export class CreateAuthDto {
 
   @IsString()
   @IsOptional()
-  province: string
+  province?: string
 
   @IsNumber()
+  @Min(-90)
+  @Max(90)
   @IsOptional()
   latitude?: number
 
   @IsNumber()
+  @Min(-180)
+  @Max(180)
   @IsOptional()
   longitude?: number
 
   @IsArray()
-  @IsEnum(Role, { each: true })
+  @IsIn([Role.CUSTOMER, Role.WORKER], { each: true })
   @IsOptional()
   roles?: Role[]
 }
