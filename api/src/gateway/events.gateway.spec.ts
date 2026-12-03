@@ -89,16 +89,18 @@ describe('EventsGateway', () => {
   })
 
   describe('task:join participant enforcement', () => {
+    const validTaskId = '11111111-1111-4111-8111-111111111111'
+
     it('throws WsException if user is not task customer or worker', async () => {
       db.task.findUnique.mockResolvedValue({
-        id: 'task-1',
+        id: validTaskId,
         customerId: 'customer-1',
         workerId: 'worker-1',
       })
       const client = { data: { user: { id: 'stranger-1' } }, join: vi.fn() }
 
       await expect(
-        eventsGateway.handleJoinTask(client as never, { taskId: 'task-1' }),
+        eventsGateway.handleJoinTask(client as never, { taskId: validTaskId }),
       ).rejects.toThrow(WsException)
 
       expect(client.join).not.toHaveBeenCalled()
@@ -106,15 +108,17 @@ describe('EventsGateway', () => {
 
     it('joins task:{taskId} room for a valid participant', async () => {
       db.task.findUnique.mockResolvedValue({
-        id: 'task-1',
+        id: validTaskId,
         customerId: 'customer-1',
         workerId: 'worker-1',
       })
       const client = { data: { user: { id: 'worker-1' } }, join: vi.fn() }
 
-      await eventsGateway.handleJoinTask(client as never, { taskId: 'task-1' })
+      await eventsGateway.handleJoinTask(client as never, {
+        taskId: validTaskId,
+      })
 
-      expect(client.join).toHaveBeenCalledWith('task:task-1')
+      expect(client.join).toHaveBeenCalledWith(`task:${validTaskId}`)
     })
   })
 

@@ -42,6 +42,12 @@ export class WsJwtGuard implements CanActivate {
       throw new WsException('Unauthorized')
     }
 
+    const tokenExp = client.data.tokenExp as number | undefined
+    if (typeof tokenExp === 'number' && Date.now() >= tokenExp * 1000) {
+      client.disconnect(true)
+      throw new WsException('Token expired')
+    }
+
     return true
   }
 }

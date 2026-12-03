@@ -39,6 +39,7 @@ describe('ChatService', () => {
       id: 'task-1',
       customerId: 'customer-1',
       workerId: 'worker-1',
+      status: 'ASSIGNED',
     })
 
     await expect(chatService.findAll('task-1', 'stranger-1')).rejects.toThrow(
@@ -51,6 +52,7 @@ describe('ChatService', () => {
       id: 'task-1',
       customerId: 'customer-1',
       workerId: 'worker-1',
+      status: 'ASSIGNED',
     })
     const createdMessage = {
       id: 'msg-1',
