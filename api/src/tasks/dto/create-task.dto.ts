@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer'
 import {
+  ArrayMaxSize,
   IsArray,
   IsIn,
   IsInt,
@@ -7,7 +8,9 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   IsUUID,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator'
@@ -42,9 +45,13 @@ export class TaskAddressInputDto {
   landmark?: string
 
   @IsNumber()
+  @Min(-90)
+  @Max(90)
   latitude: number
 
   @IsNumber()
+  @Min(-180)
+  @Max(180)
   longitude: number
 }
 
@@ -62,10 +69,12 @@ export class CreateTaskDto {
 
   @IsInt()
   @Min(3500) // minimum ₱35.00 (3500 centavos)
+  @Max(10_000_000) // maximum ₱100,000.00
   budgetCentavos: number
 
   @IsInt()
   @Min(0)
+  @Max(1_000_000) // maximum ₱10,000.00
   @IsOptional()
   itemBudgetCentavos?: number
 
@@ -98,12 +107,21 @@ export class CreateTaskDto {
   pickupAddress?: TaskAddressInputDto
 
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(10)
+  @IsUrl(
+    {
+      protocols: ['https', 'http'],
+      require_protocol: true,
+      require_tld: false,
+    },
+    { each: true },
+  )
   @IsOptional()
   photoUrls?: string[]
 
   @IsInt()
   @Min(10)
+  @Max(4320) // up to 72 hours
   @IsOptional()
   expiresInMinutes?: number
 }

@@ -1,5 +1,15 @@
 import { FailureReason, TaskStatus } from '@prisma/client'
-import { IsEnum, IsOptional, IsString, IsUrl, Length } from 'class-validator'
+import {
+  IsEnum,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUrl,
+  IsUUID,
+  Length,
+  Max,
+  Min,
+} from 'class-validator'
 
 export class ApplyTaskDto {
   @IsString()
@@ -9,7 +19,7 @@ export class ApplyTaskDto {
 
 export class AcceptTaskDto {
   // Optional: set when Customer accepts a specific worker's application
-  @IsString()
+  @IsUUID()
   @IsOptional()
   applicationId?: string
 }
@@ -19,9 +29,26 @@ export class TransitionTaskDto {
   status: TaskStatus
 
   // Required for PURCHASING -> IN_TRANSIT (Pabili)
-  @IsUrl({ require_tld: false })
+  @IsUrl({
+    protocols: ['https', 'http'],
+    require_protocol: true,
+    require_tld: false,
+  })
   @IsOptional()
   receiptUrl?: string
+
+  // Required for ARRIVED geofence verification when task address has coordinates
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  @IsOptional()
+  latitude?: number
+
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  @IsOptional()
+  longitude?: number
 
   // Required for ARRIVED -> COMPLETED (if verified by worker)
   @IsString()
@@ -29,7 +56,11 @@ export class TransitionTaskDto {
   @IsOptional()
   handoffPin?: string
 
-  @IsUrl({ require_tld: false })
+  @IsUrl({
+    protocols: ['https', 'http'],
+    require_protocol: true,
+    require_tld: false,
+  })
   @IsOptional()
   deliveryProofUrl?: string
 
@@ -42,7 +73,11 @@ export class TransitionTaskDto {
   @IsOptional()
   failureNote?: string
 
-  @IsUrl({ require_tld: false })
+  @IsUrl({
+    protocols: ['https', 'http'],
+    require_protocol: true,
+    require_tld: false,
+  })
   @IsOptional()
   failureProofUrl?: string
 }

@@ -24,13 +24,17 @@ export class TaskFeedQueryDto {
 
   @Type(() => Number)
   @IsNumber()
+  @Min(-90)
+  @Max(90)
   @IsOptional()
   latitude?: number
 
   @Type(() => Number)
   @IsNumber()
+  @Min(-180)
+  @Max(180)
   @IsOptional()
-  longitute?: number
+  longitude?: number
 
   @Type(() => Number)
   @IsInt()

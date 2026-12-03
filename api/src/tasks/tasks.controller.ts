@@ -8,9 +8,8 @@ import {
   Post,
   Query,
   Request,
-  UseGuards,
 } from '@nestjs/common'
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js'
+import { Role } from '@prisma/client'
 import { CreateTaskDto } from './dto/create-task.dto.js'
 import { TaskFeedQueryDto } from './dto/task-feed-query.dto.js'
 import {
@@ -21,17 +20,19 @@ import {
 import { TasksService } from './tasks.service.js'
 
 interface AuthenticatedRequest {
-  user: { id: string }
+  user: { id: string; roles: Role[]; activeRole: Role }
 }
 
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
-  @UseGuards(JwtAuthGuard)
   @Post()
-  create(@Request() req: AuthenticatedRequest, @Body() dto: CreateTaskDto) {
-    return this.tasksService.create(req.user.id, dto)
+  create(
+    @Request() request: AuthenticatedRequest,
+    @Body() createTaskInput: CreateTaskDto,
+  ) {
+    return this.tasksService.create(request.user.id, createTaskInput)
   }
 
   @Get('categories')
@@ -39,48 +40,55 @@ export class TasksController {
     return this.tasksService.findCategories()
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get('feed')
-  findWorkerFeed(@Query() query: TaskFeedQueryDto) {
-    return this.tasksService.findWorkerFeed(query)
+  findWorkerFeed(
+    @Request() request: AuthenticatedRequest,
+    @Query() query: TaskFeedQueryDto,
+  ) {
+    return this.tasksService.findWorkerFeed(
+      query,
+      request.user.id,
+      request.user.roles,
+    )
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get(':id')
   findOne(
-    @Request() req: AuthenticatedRequest,
+    @Request() request: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.tasksService.findOne(id, req.user.id)
+    return this.tasksService.findOne(id, request.user.id, request.user.roles)
   }
 
-  @UseGuards(JwtAuthGuard)
   @Post(':id/apply')
   apply(
-    @Request() req: AuthenticatedRequest,
+    @Request() request: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: ApplyTaskDto,
+    @Body() applyTaskInput: ApplyTaskDto,
   ) {
-    return this.tasksService.apply(id, req.user.id, dto)
+    return this.tasksService.apply(id, request.user.id, applyTaskInput)
   }
 
-  @UseGuards(JwtAuthGuard)
   @Post(':id/accept')
   accept(
-    @Request() req: AuthenticatedRequest,
+    @Request() request: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: AcceptTaskDto,
+    @Body() acceptTaskInput: AcceptTaskDto,
   ) {
-    return this.tasksService.accept(id, req.user.id, dto)
+    return this.tasksService.accept(id, request.user.id, acceptTaskInput)
   }
 
-  @UseGuards(JwtAuthGuard)
   @Patch(':id/status')
   updateTransitionStatus(
-    @Request() req: AuthenticatedRequest,
+    @Request() request: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: TransitionTaskDto,
+    @Body() transitionTaskInput: TransitionTaskDto,
   ) {
-    return this.tasksService.updatTransitionStatus(id, req.user.id, dto)
+    return this.tasksService.updateTransitionStatus(
+      id,
+      request.user.id,
+      transitionTaskInput,
+      request.user.roles,
+    )
   }
 }
