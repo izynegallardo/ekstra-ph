@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
-import { TaskStatus } from '@prisma/client'
+import { Prisma, Role, TaskStatus } from '@prisma/client'
 import { DatabaseService } from '../database/database.service.js'
 import { CreateReviewDto } from './dto/create-review.dto.js'
 
@@ -44,53 +44,54 @@ export class ReviewsService {
 
     const revieweeId = isCustomer ? task.workerId : task.customerId
 
-    const existingReview = await this.db.review.findUnique({
-      where: {
-        taskId_reviewerId: {
-          taskId,
-          reviewerId,
-        },
-      },
-    })
-    if (existingReview) {
-      throw new ConflictException('You have already reviewed this task')
+    try {
+      return await this.db.$transaction(async (transaction) => {
+        // Row-level lock on reviewee prevents lost-update races on ratingAvg/ratingCount
+        await transaction.$executeRaw`SELECT id FROM users WHERE id = ${revieweeId} FOR UPDATE`
+
+        const createdReview = await transaction.review.create({
+          data: {
+            taskId,
+            reviewerId,
+            revieweeId,
+            rating: reviewInput.rating,
+            comment: reviewInput.comment,
+          },
+          include: {
+            reviewer: { select: { id: true, fullName: true } },
+            reviewee: { select: { id: true, fullName: true } },
+          },
+        })
+
+        const aggregateResult = await transaction.review.aggregate({
+          where: { revieweeId },
+          _avg: { rating: true },
+          _count: { rating: true },
+        })
+
+        const roundedAverage = Number(
+          (aggregateResult._avg.rating ?? 0).toFixed(2),
+        )
+
+        await transaction.user.update({
+          where: { id: revieweeId },
+          data: {
+            ratingAvg: roundedAverage,
+            ratingCount: aggregateResult._count.rating,
+          },
+        })
+
+        return createdReview
+      })
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('You have already reviewed this task')
+      }
+      throw error
     }
-
-    return this.db.$transaction(async (transaction) => {
-      const createdReview = await transaction.review.create({
-        data: {
-          taskId,
-          reviewerId,
-          revieweeId,
-          rating: reviewInput.rating,
-          comment: reviewInput.comment,
-        },
-        include: {
-          reviewer: { select: { id: true, fullName: true } },
-          reviewee: { select: { id: true, fullName: true } },
-        },
-      })
-
-      const aggregateResult = await transaction.review.aggregate({
-        where: { revieweeId },
-        _avg: { rating: true },
-        _count: { rating: true },
-      })
-
-      const roundedAverage = Number(
-        (aggregateResult._avg.rating ?? 0).toFixed(2),
-      )
-
-      await transaction.user.update({
-        where: { id: revieweeId },
-        data: {
-          ratingAvg: roundedAverage,
-          ratingCount: aggregateResult._count.rating,
-        },
-      })
-
-      return createdReview
-    })
   }
 
   async findByTaskId(taskId: string) {
@@ -110,7 +111,11 @@ export class ReviewsService {
     })
   }
 
-  async findUserTrustProfile(userId: string) {
+  async findUserTrustProfile(
+    userId: string,
+    viewerId?: string,
+    viewerRoles: Role[] = [],
+  ) {
     const user = await this.db.user.findFirst({
       where: { id: userId, deletedAt: null },
       select: {
@@ -128,6 +133,9 @@ export class ReviewsService {
     })
 
     if (!user) throw new NotFoundException('User not found')
+
+    const canViewInternalFields =
+      viewerId === userId || viewerRoles.includes(Role.ADMIN)
 
     const [completedAsWorkerCount, completedAsCustomerCount, reviews] =
       await Promise.all([
@@ -148,8 +156,16 @@ export class ReviewsService {
         }),
       ])
 
+    const { strikeCount, roles, ...publicUserFields } = user
+    const projectedUser = canViewInternalFields
+      ? user
+      : {
+          ...publicUserFields,
+          roles: roles.filter((role) => role !== Role.ADMIN),
+        }
+
     return {
-      user,
+      user: projectedUser,
       trustStats: {
         ratingAvg: user.ratingAvg,
         ratingCount: user.ratingCount,
