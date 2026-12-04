@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
+import { KycStatus } from '@prisma/client'
 import request from 'supertest'
 import { App } from 'supertest/types.js'
 import { AppModule } from '../src/app.module.js'
@@ -90,6 +91,10 @@ describe('Tasks Race Conditions (e2e)', () => {
         `0919${suffix}${index}`,
         ['CUSTOMER', 'WORKER'],
       )
+      await db.user.update({
+        where: { id: worker.id },
+        data: { kycStatus: KycStatus.VERIFIED },
+      })
       await request(app.getHttpServer())
         .patch('/api/users/me/role')
         .set('Authorization', `Bearer ${worker.token}`)
@@ -100,8 +105,15 @@ describe('Tasks Race Conditions (e2e)', () => {
 
     const categoriesResponse = await request(app.getHttpServer())
       .get('/api/tasks/categories')
+      .set('Authorization', `Bearer ${customer.token}`)
       .expect(200)
     expect(categoriesResponse.body.length).toBeGreaterThan(0)
+
+    const standardCategory =
+      categoriesResponse.body.find(
+        (category: { slug: string }) =>
+          category.slug.toUpperCase() !== 'PABILI',
+      ) ?? categoriesResponse.body[0]
 
     const taskResponse = await request(app.getHttpServer())
       .post('/api/tasks')
@@ -109,7 +121,7 @@ describe('Tasks Race Conditions (e2e)', () => {
       .send({
         title: 'E2E Race Condition Task',
         description: 'Concurrent accept and transition test',
-        categoryId: categoriesResponse.body[0].id,
+        categoryId: standardCategory.id,
         budgetCentavos: 5000,
         address: {
           barangay: 'Mojon',
