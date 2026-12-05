@@ -25,6 +25,7 @@ import {
   TransitionTaskDto,
 } from './dto/transition-task.dto.js'
 import { EventsGateway } from '../gateway/events.gateway.js'
+import { QueuesService } from '../queues/queues.service.js'
 
 const ALLOWED_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   OPEN: [TaskStatus.CANCELLED],
@@ -102,6 +103,7 @@ export class TasksService {
   constructor(
     private readonly db: DatabaseService,
     private readonly eventsGateway: EventsGateway,
+    private readonly queueService: QueuesService,
   ) {}
 
   async create(customerId: string, createTaskInput: CreateTaskDto) {
@@ -224,6 +226,12 @@ export class TasksService {
         this.sanitizeForPublicFeed(created),
       )
     }
+
+    if (created.expiresAt)
+      await this.queueService.createTaskExpirationJob(
+        created.id,
+        created.expiresAt,
+      )
 
     return created
   }
@@ -587,11 +595,35 @@ export class TasksService {
     })
 
     const sanitized = this.sanitizeForViewer(updated)
+
     this.eventsGateway.emitTaskStatusChanged(taskId, {
       taskId,
       status: updated.status,
       task: sanitized,
     })
+
+    await this.queueService.deleteTaskExpirationJob(taskId)
+    await this.queueService.createNotificationJob({
+      userId: updated.customerId,
+      type: 'TASK_ASSIGNED',
+      payload: {
+        taskId: updated.id,
+        title: updated.title,
+        workerId: updated.workerId,
+      },
+    })
+
+    if (updated.workerId && acceptTaskInput.applicationId) {
+      await this.queueService.createNotificationJob({
+        userId: updated.customerId,
+        type: 'TASK_ASSIGNED',
+        payload: {
+          taskId: updated.id,
+          title: updated.title,
+        },
+      })
+    }
+
     return updated.customerId === actorId ? updated : sanitized
   }
 

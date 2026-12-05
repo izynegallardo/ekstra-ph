@@ -8,10 +8,14 @@ import {
 import { Prisma, Role, TaskStatus } from '@prisma/client'
 import { DatabaseService } from '../database/database.service.js'
 import { CreateReviewDto } from './dto/create-review.dto.js'
+import { QueuesService } from '../queues/queues.service.js'
 
 @Injectable()
 export class ReviewsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly queueService: QueuesService,
+  ) {}
 
   async create(
     taskId: string,
@@ -44,12 +48,13 @@ export class ReviewsService {
 
     const revieweeId = isCustomer ? task.workerId : task.customerId
 
+    let createdReview
     try {
-      return await this.db.$transaction(async (transaction) => {
+      createdReview = await this.db.$transaction(async (transaction) => {
         // Row-level lock on reviewee prevents lost-update races on ratingAvg/ratingCount
         await transaction.$executeRaw`SELECT id FROM users WHERE id = ${revieweeId} FOR UPDATE`
 
-        const createdReview = await transaction.review.create({
+        const review = await transaction.review.create({
           data: {
             taskId,
             reviewerId,
@@ -81,7 +86,7 @@ export class ReviewsService {
           },
         })
 
-        return createdReview
+        return review
       })
     } catch (error) {
       if (
@@ -92,6 +97,18 @@ export class ReviewsService {
       }
       throw error
     }
+
+    await this.queueService.createNotificationJob({
+      userId: revieweeId,
+      type: 'REVIEW_RECEIVED',
+      payload: {
+        taskId,
+        reviewId: createdReview.id,
+        rating: createdReview.rating,
+      },
+    })
+
+    return createdReview
   }
 
   async findByTaskId(taskId: string) {
@@ -156,7 +173,7 @@ export class ReviewsService {
         }),
       ])
 
-    const { strikeCount, roles, ...publicUserFields } = user
+    const { strikeCount: _strikeCount, roles, ...publicUserFields } = user
     const projectedUser = canViewInternalFields
       ? user
       : {

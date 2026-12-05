@@ -14,6 +14,7 @@ import { EventsGateway } from '../gateway/events.gateway.js'
 import { EscrowStatus, Prisma, Role, TaskStatus } from '@prisma/client'
 import { SubmitReceiptDto } from './dto/submit-receipt.dto.js'
 import { RefundPaymentDto, SettlePaymentDto } from './dto/settle-payment.dto.js'
+import { QueuesService } from '../queues/queues.service.js'
 
 const ESCROW_METHODS = new Set(['IN_APP_WALLET', 'GCASH', 'MAYA', 'QRPH'])
 const NON_PAYABLE_TASK_STATUSES = new Set<TaskStatus>([
@@ -40,6 +41,7 @@ export class PaymentsService {
     private readonly paymongoClient: PaymongoClient,
     private readonly chatService: ChatService,
     private readonly eventsGateway: EventsGateway,
+    private readonly queueService: QueuesService,
   ) {}
 
   async create(
@@ -170,8 +172,8 @@ export class PaymentsService {
     }
 
     const existingPayment = await this.db.payment.findFirst({
-      where: {
-        ...(providerRefId && taskIdFromMetadata
+      where:
+        providerRefId && taskIdFromMetadata
           ? {
               OR: [
                 { providerRefId, taskId: taskIdFromMetadata },
@@ -180,8 +182,7 @@ export class PaymentsService {
             }
           : providerRefId
             ? { providerRefId }
-            : { taskId: taskIdFromMetadata }),
-      },
+            : { taskId: taskIdFromMetadata },
       include: {
         task: {
           include: {
@@ -256,6 +257,16 @@ export class PaymentsService {
     this.eventsGateway.emitPaymentUpdated(existingPayment.taskId, {
       taskId: existingPayment.taskId,
       payment: updatedPayment,
+    })
+
+    await this.queueService.createNotificationJob({
+      userId: existingPayment.task.customerId,
+      type: 'PAYMENT_HELD',
+      payload: {
+        taskId: existingPayment.taskId,
+        paymentId: updatedPayment.id,
+        amountCentavos: updatedPayment.amountCentavos,
+      },
     })
 
     // Broadcast OPEN escrow task to barangay workers now that funds are HELD
@@ -571,6 +582,18 @@ export class PaymentsService {
       taskId,
       payment: settledPayment,
     })
+
+    if (task.workerId) {
+      await this.queueService.createNotificationJob({
+        userId: task.workerId,
+        type: 'PAYMENT_RELEASED',
+        payload: {
+          taskId,
+          paymentId: settledPayment.id,
+          releasedCentavos: settledPayment.releasedCentavos,
+        },
+      })
+    }
 
     return {
       payment: settledPayment,

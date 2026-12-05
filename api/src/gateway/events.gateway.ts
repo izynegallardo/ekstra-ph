@@ -233,6 +233,10 @@ export class EventsGateway
     this.server.to(this.taskRoom(taskId)).emit('payment:updated', payload)
   }
 
+  emitNotification(userId: string, notification: unknown): void {
+    this.server.to(this.userRoom(userId)).emit('notification:new', notification)
+  }
+
   async syncWorkerZone(
     userId: string,
     isOnline: boolean,

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Request, UseGuards } from '@nestjs/common'
+import { Controller, Get, Post, Body, Request } from '@nestjs/common'
 import { AuthService } from './auth.service.js'
 import { CreateAuthDto } from './dto/create-auth.dto.js'
 import { LoginAuthDto } from './dto/login-auth.dto.js'

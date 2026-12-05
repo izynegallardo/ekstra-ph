@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { ChatService } from '../chat/chat.service.js'
 import { DatabaseService } from '../database/database.service.js'
 import { EventsGateway } from '../gateway/events.gateway.js'
+import { QueuesService } from '../queues/queues.service.js'
 import { PaymentsService } from './payments.service.js'
 import { PaymongoClient } from './paymongo.client.js'
 
@@ -16,6 +17,7 @@ describe('PaymentsService', () => {
         { provide: PaymongoClient, useValue: {} },
         { provide: ChatService, useValue: {} },
         { provide: EventsGateway, useValue: {} },
+        { provide: QueuesService, useValue: {} },
       ],
     }).compile()
 

@@ -519,7 +519,8 @@ describe('Tasks, Payments & Chat (e2e)', () => {
       .set('Authorization', `Bearer ${customer.token}`)
       .expect(200)
 
-    const providerRefId: string = latestPaymentResponse.body.payment.providerRefId
+    const providerRefId: string =
+      latestPaymentResponse.body.payment.providerRefId
 
     // Simulate PayMongo webhook marking escrow as HELD
     const webhookPayload = {
