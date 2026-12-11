@@ -20,7 +20,7 @@ export interface CheckoutSessionResult {
 export class PaymongoClient {
   private readonly logger = new Logger(PaymongoClient.name)
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(private readonly configService: ConfigService) { }
 
   async createCheckoutSession(
     input: CreateCheckoutSessionInput,
@@ -28,8 +28,8 @@ export class PaymongoClient {
     const secretKey = this.configService
       .get<string>('PAYMONGO_SECRET_KEY')
       ?.trim()
-    const appBaseUrl =
-      this.configService.get<string>('APP_BASE_URL')?.trim() ||
+    const webBaseUrl =
+      this.configService.get<string>('WEB_URL')?.trim() ||
       'http://localhost:3000'
 
     if (!secretKey) {
@@ -39,7 +39,7 @@ export class PaymongoClient {
       )
       return {
         providerRefId: mockReferenceId,
-        checkoutUrl: `${appBaseUrl}/payments/mock-checkout/${mockReferenceId}?taskId=${input.taskId}`,
+        checkoutUrl: `${webBaseUrl}/payments/mock-checkout/${mockReferenceId}?taskId=${input.taskId}`,
         isSandboxMock: true,
         rawResponse: {
           mode: 'mock_sandbox',
@@ -73,8 +73,8 @@ export class PaymongoClient {
                 },
               ],
               payment_method_types: paymentMethodTypes,
-              success_url: `${appBaseUrl}/tasks/${input.taskId}?payment=success`,
-              cancel_url: `${appBaseUrl}/tasks/${input.taskId}?payment=cancelled`,
+              success_url: `${webBaseUrl}/tasks/${input.taskId}?payment=success`,
+              cancel_url: `${webBaseUrl}/tasks/${input.taskId}?payment=cancelled`,
               reference_number: input.taskId,
               metadata: {
                 taskId: input.taskId,

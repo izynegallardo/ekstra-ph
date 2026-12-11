@@ -37,7 +37,7 @@ import { BullModule } from '@nestjs/bullmq'
         return {
           connection: {
             host: redisUrl.hostname,
-            port: Number(redisUrl.port),
+            port: Number(redisUrl.port || 6379),
             password: redisUrl.password || undefined,
             username: redisUrl.username || undefined,
             maxRetriesPerRequest: null,
@@ -51,4 +51,4 @@ import { BullModule } from '@nestjs/bullmq'
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: JwtAuthGuard }],
 })
-export class AppModule {}
+export class AppModule { }
