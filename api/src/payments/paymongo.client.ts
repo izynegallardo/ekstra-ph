@@ -20,7 +20,7 @@ export interface CheckoutSessionResult {
 export class PaymongoClient {
   private readonly logger = new Logger(PaymongoClient.name)
 
-  constructor(private readonly configService: ConfigService) { }
+  constructor(private readonly configService: ConfigService) {}
 
   async createCheckoutSession(
     input: CreateCheckoutSessionInput,
@@ -31,7 +31,6 @@ export class PaymongoClient {
     const webBaseUrl =
       this.configService.get<string>('WEB_URL')?.trim() ||
       'http://localhost:3000'
-
     if (!secretKey) {
       const mockReferenceId = `cs_mock_${randomUUID()}`
       this.logger.warn(

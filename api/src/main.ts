@@ -24,7 +24,7 @@ async function bootstrap() {
   application.use(cookieParser())
   application.enableCors({
     origin: allowedOrigins,
-    credentials: true
+    credentials: true,
   })
   application.setGlobalPrefix('api')
   application.useGlobalPipes(

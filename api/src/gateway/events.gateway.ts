@@ -52,7 +52,8 @@ export interface SocketUser {
   },
 })
 export class EventsGateway
-  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   private readonly logger = new Logger(EventsGateway.name)
 
   @WebSocketServer()
@@ -63,7 +64,7 @@ export class EventsGateway
     private readonly config: ConfigService,
     private readonly db: DatabaseService,
     private readonly chatService: ChatService,
-  ) { }
+  ) {}
 
   afterInit(server: Server): void {
     server.use(async (socket, next) => {

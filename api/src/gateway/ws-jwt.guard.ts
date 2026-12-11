@@ -6,7 +6,7 @@ import { ACCESS_TOKEN_COOKIE_NAME } from '../auth/auth.controller.js'
 
 function extractCookieValue(
   cookieHeader: string | undefined,
-  cookieName: string
+  cookieName: string,
 ): string | null {
   if (!cookieHeader) return null
   for (const cookiePart of cookieHeader.split(';')) {
@@ -25,7 +25,10 @@ function extractCookieValue(
  * and falls back to the `Authorization: Bearer <token>` header.
  */
 export function extractTokenFromSocket(client: Socket): string | null {
-  const cookieToken = extractCookieValue(client.handshake.headers.cookie, ACCESS_TOKEN_COOKIE_NAME)
+  const cookieToken = extractCookieValue(
+    client.handshake.headers.cookie,
+    ACCESS_TOKEN_COOKIE_NAME,
+  )
   if (cookieToken) return cookieToken
 
   const authToken = client.handshake.auth?.token
