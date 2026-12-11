@@ -3,6 +3,13 @@ import { PassportStrategy } from '@nestjs/passport'
 import { DatabaseService } from '../database/database.service.js'
 import { ConfigService } from '@nestjs/config'
 import { ExtractJwt, Strategy } from 'passport-jwt'
+import type { Request } from 'express'
+import { ACCESS_TOKEN_COOKIE_NAME } from './auth.controller.js'
+
+function extractJwtFromCookie(request: Request): string | null {
+  const token = request?.cookies?.[ACCESS_TOKEN_COOKIE_NAME]
+  return typeof token === 'string' && token.length > 0 ? token : null
+}
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -11,7 +18,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     config: ConfigService,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        extractJwtFromCookie,
+        ExtractJwt.fromAuthHeaderAsBearerToken()
+      ]),
       ignoreExpiration: false,
       secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
     })

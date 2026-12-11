@@ -2,6 +2,22 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common'
 import { WsException } from '@nestjs/websockets'
 import { Observable } from 'rxjs'
 import { Socket } from 'socket.io'
+import { ACCESS_TOKEN_COOKIE_NAME } from '../auth/auth.controller.js'
+
+function extractCookieValue(
+  cookieHeader: string | undefined,
+  cookieName: string
+): string | null {
+  if (!cookieHeader) return null
+  for (const cookiePart of cookieHeader.split(';')) {
+    const [rawName, ...rawValueParts] = cookiePart.trim().split('=')
+    if (rawName === cookieName) {
+      const value = rawValueParts.join('=').trim()
+      return value ? decodeURIComponent(value) : null
+    }
+  }
+  return null
+}
 
 /**
  * Extracts the JWT from the Socket.IO handshake.
@@ -9,6 +25,9 @@ import { Socket } from 'socket.io'
  * and falls back to the `Authorization: Bearer <token>` header.
  */
 export function extractTokenFromSocket(client: Socket): string | null {
+  const cookieToken = extractCookieValue(client.handshake.headers.cookie, ACCESS_TOKEN_COOKIE_NAME)
+  if (cookieToken) return cookieToken
+
   const authToken = client.handshake.auth?.token
   if (typeof authToken === 'string' && authToken.trim().length > 0) {
     return authToken.startsWith('Bearer ')

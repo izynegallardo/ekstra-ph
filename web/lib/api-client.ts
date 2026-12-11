@@ -30,6 +30,7 @@ export async function apiRequest<TResponse>(
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...fetchOptions,
+    credentials: 'include',
     headers: requestHeaders,
   })
 
