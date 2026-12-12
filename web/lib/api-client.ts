@@ -36,8 +36,7 @@ export async function apiRequest<TResponse>(
 
   if (!response.ok) {
     const errorPayload = await response.json().catch(() => null)
-    const errorMessage =
-      errorPayload?.message ?? `Request failed with status ${response.status}`
+    const errorMessage = errorPayload?.message ?? `Request failed with status ${response.status}`
     throw new ApiError(response.status, String(errorMessage))
   }
 
