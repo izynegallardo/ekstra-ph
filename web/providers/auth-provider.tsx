@@ -9,6 +9,7 @@ import React, {
 } from 'react'
 import { findCurrentUser } from '@/features/auth/api/auth.api'
 import type { AuthenticatedUser } from '@/features/auth/types/auth.types'
+import { useQueryClient } from '@tanstack/react-query'
 
 const ACCESS_TOKEN_COOKIE_NAME = 'ekstra_access_token'
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 7 // 7 days
@@ -45,11 +46,13 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const [currentUser, setCurrentUser] = useState<AuthenticatedUser | null>(null)
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const queryClient = useQueryClient()
 
   const clearSession = useCallback(() => {
     clearAccessTokenCookie()
     setAccessToken(null)
     setCurrentUser(null)
+    queryClient.clear()
   }, [])
 
   const setSession = useCallback(
