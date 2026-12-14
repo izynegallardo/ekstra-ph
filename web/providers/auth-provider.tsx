@@ -5,14 +5,28 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from 'react'
 import { findCurrentUser } from '@/features/auth/api/auth.api'
 import type { AuthenticatedUser } from '@/features/auth/types/auth.types'
+import { ApiError } from '@/lib/api-client'
 import { useQueryClient } from '@tanstack/react-query'
 
 const ACCESS_TOKEN_COOKIE_NAME = 'ekstra_access_token'
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 7 // 7 days
+
+function getSecureCookieAttribute(): string {
+  if (typeof window === 'undefined') return ''
+  return window.location.protocol === 'https:' ? '; Secure' : ''
+}
+
+function isUnauthorizedError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.statusCode === 401 || error.statusCode === 403)
+  )
+}
 
 function readAccessTokenCookie(): string | null {
   if (typeof document === 'undefined') return null
@@ -20,15 +34,19 @@ function readAccessTokenCookie(): string | null {
     .split('; ')
     .find((entry) => entry.startsWith(`${ACCESS_TOKEN_COOKIE_NAME}=`))
 
-  return matchingCookie ? decodeURIComponent(matchingCookie.split('=')[1]) : null
+  return matchingCookie
+    ? decodeURIComponent(
+        matchingCookie.slice(ACCESS_TOKEN_COOKIE_NAME.length + 1),
+      )
+    : null
 }
 
 function writeAccessTokenCookie(accessToken: string): void {
-  document.cookie = `${ACCESS_TOKEN_COOKIE_NAME}=${encodeURIComponent(accessToken)}; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`
+  document.cookie = `${ACCESS_TOKEN_COOKIE_NAME}=${encodeURIComponent(accessToken)}; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${getSecureCookieAttribute()}`
 }
 
 function clearAccessTokenCookie(): void {
-  document.cookie = `${ACCESS_TOKEN_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`
+  document.cookie = `${ACCESS_TOKEN_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax${getSecureCookieAttribute()}`
 }
 
 interface AuthContextValue {
@@ -53,21 +71,19 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     setAccessToken(null)
     setCurrentUser(null)
     queryClient.clear()
-  }, [])
+  }, [queryClient])
 
   const setSession = useCallback(
     async (nextAccessToken: string, authenticatedUser?: AuthenticatedUser) => {
+      const resolvedUser =
+        authenticatedUser ?? (await findCurrentUser(nextAccessToken))
+
+      queryClient.clear()
       writeAccessTokenCookie(nextAccessToken)
       setAccessToken(nextAccessToken)
-
-      if (authenticatedUser) {
-        setCurrentUser(authenticatedUser)
-        return
-      }
-
-      const fetchedUser = await findCurrentUser(nextAccessToken)
-      setCurrentUser(fetchedUser)
-    }, []
+      setCurrentUser(resolvedUser)
+    },
+    [queryClient],
   )
 
   const refreshCurrentUser = useCallback(async () => {
@@ -75,8 +91,10 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     try {
       const fetchedUser = await findCurrentUser(accessToken)
       setCurrentUser(fetchedUser)
-    } catch {
-      clearSession()
+    } catch (error) {
+      if (isUnauthorizedError(error)) {
+        clearSession()
+      }
     }
   }, [accessToken, clearSession])
 
@@ -96,11 +114,15 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
           setAccessToken(storedToken)
           setCurrentUser(fetchedUser)
         }
-      } catch {
-        clearAccessTokenCookie()
-        if (isMounted) {
-          setAccessToken(null)
-          setCurrentUser(null)
+      } catch (error) {
+        if (isUnauthorizedError(error)) {
+          clearAccessTokenCookie()
+          if (isMounted) {
+            setAccessToken(null)
+            setCurrentUser(null)
+          }
+        } else if (isMounted) {
+          setAccessToken(storedToken)
         }
       } finally {
         if (isMounted) setIsLoading(false)
@@ -114,20 +136,26 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     }
   }, [])
 
-  return (
-    <AuthContext
-      value={{
-        currentUser,
-        accessToken,
-        isLoading,
-        setSession,
-        refreshCurrentUser,
-        clearSession,
-      }}
-    >
-      {children}
-    </AuthContext>
+  const contextValue = useMemo<AuthContextValue>(
+    () => ({
+      currentUser,
+      accessToken,
+      isLoading,
+      setSession,
+      refreshCurrentUser,
+      clearSession,
+    }),
+    [
+      currentUser,
+      accessToken,
+      isLoading,
+      setSession,
+      refreshCurrentUser,
+      clearSession,
+    ],
   )
+
+  return <AuthContext value={contextValue}>{children}</AuthContext>
 }
 
 export function useAuth(): AuthContextValue {
