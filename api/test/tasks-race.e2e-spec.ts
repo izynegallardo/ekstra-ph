@@ -51,14 +51,18 @@ describe('Tasks Race Conditions (e2e)', () => {
   })
 
   async function registerUser(
-    fullName: string,
+    displayName: string,
     phone: string,
     roles: ('CUSTOMER' | 'WORKER')[],
   ): Promise<{ id: string; token: string }> {
+    const [firstName, ...remainingNameParts] = displayName.trim().split(/\s+/)
+    const lastName = remainingNameParts.join(' ') || 'User'
+
     const response = await request(app.getHttpServer())
       .post('/api/auth')
       .send({
-        fullName,
+        firstName,
+        lastName,
         phone,
         password: 'password123',
         barangay: 'Mojon',

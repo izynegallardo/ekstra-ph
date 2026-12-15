@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common'
 import { CreatePaymentDto } from './dto/create-payment.dto.js'
 import { DatabaseService } from '../database/database.service.js'
+import { USER_NAME_SELECT } from '../database/selects/user.select.js'
 import { PaymongoClient } from './paymongo.client.js'
 import { ChatService } from '../chat/chat.service.js'
 import { EventsGateway } from '../gateway/events.gateway.js'
@@ -56,7 +57,7 @@ export class PaymentsService {
         worker: {
           select: {
             id: true,
-            fullName: true,
+            ...USER_NAME_SELECT,
             qrCodeUrl: true,
             payoutPhone: true,
           },
@@ -135,7 +136,10 @@ export class PaymentsService {
         method === 'DIRECT_QR' && task.worker
           ? {
               workerId: task.worker.id,
-              fullName: task.worker.fullName,
+              firstName: task.worker.firstName,
+              middleName: task.worker.middleName,
+              lastName: task.worker.lastName,
+              suffix: task.worker.suffix,
               qrCodeUrl: task.worker.qrCodeUrl,
               payoutPhone: task.worker.payoutPhone,
             }
@@ -305,7 +309,7 @@ export class PaymentsService {
         worker: {
           select: {
             id: true,
-            fullName: true,
+            ...USER_NAME_SELECT,
             qrCodeUrl: true,
             payoutPhone: true,
           },
@@ -332,7 +336,10 @@ export class PaymentsService {
           task.paymentMethod === 'DIRECT_QR')
           ? {
               workerId: task.worker.id,
-              fullName: task.worker.fullName,
+              firstName: task.worker.firstName,
+              middleName: task.worker.middleName,
+              lastName: task.worker.lastName,
+              suffix: task.worker.suffix,
               qrCodeUrl: task.worker.qrCodeUrl,
               payoutPhone: task.worker.payoutPhone,
             }

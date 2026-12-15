@@ -3,7 +3,10 @@ export type KycStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED'
 
 export interface AuthenticatedUser {
   id: string
-  fullName: string
+  firstName: string
+  middleName: string | null
+  lastName: string
+  suffix: string | null
   phone: string
   email: string | null
   roles: UserRole[]

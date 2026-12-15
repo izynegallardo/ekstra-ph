@@ -10,9 +10,25 @@ import {
 export class UpdateProfileDto {
   @IsString()
   @IsNotEmpty()
-  @MaxLength(120)
+  @MaxLength(60)
   @IsOptional()
-  fullName?: string
+  firstName?: string
+
+  @IsString()
+  @MaxLength(60)
+  @IsOptional()
+  middleName?: string
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  @IsOptional()
+  lastName?: string
+
+  @IsString()
+  @MaxLength(20)
+  @IsOptional()
+  suffix?: string
 
   @IsString()
   @IsNotEmpty()

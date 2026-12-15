@@ -333,8 +333,17 @@ export class UsersService {
     const updatedProfile = await this.db.user.update({
       where: { id: userId },
       data: {
-        ...(updateProfileInput.fullName !== undefined && {
-          fullName: updateProfileInput.fullName.trim(),
+        ...(updateProfileInput.firstName !== undefined && {
+          firstName: updateProfileInput.firstName.trim(),
+        }),
+        ...(updateProfileInput.middleName !== undefined && {
+          middleName: updateProfileInput.middleName.trim() || null,
+        }),
+        ...(updateProfileInput.lastName !== undefined && {
+          lastName: updateProfileInput.lastName.trim(),
+        }),
+        ...(updateProfileInput.suffix !== undefined && {
+          suffix: updateProfileInput.suffix.trim() || null,
         }),
         ...(updateProfileInput.primaryBarangay !== undefined && {
           primaryBarangay: updateProfileInput.primaryBarangay.trim(),

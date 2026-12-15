@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common'
 import { Prisma, Role, TaskStatus } from '@prisma/client'
 import { DatabaseService } from '../database/database.service.js'
+import { USER_NAME_SELECT } from '../database/selects/user.select.js'
 import { CreateReviewDto } from './dto/create-review.dto.js'
 import { QueuesService } from '../queues/queues.service.js'
 
@@ -63,8 +64,8 @@ export class ReviewsService {
             comment: reviewInput.comment,
           },
           include: {
-            reviewer: { select: { id: true, fullName: true } },
-            reviewee: { select: { id: true, fullName: true } },
+            reviewer: { select: { id: true, ...USER_NAME_SELECT } },
+            reviewee: { select: { id: true, ...USER_NAME_SELECT } },
           },
         })
 
@@ -121,8 +122,8 @@ export class ReviewsService {
     return this.db.review.findMany({
       where: { taskId },
       include: {
-        reviewer: { select: { id: true, fullName: true } },
-        reviewee: { select: { id: true, fullName: true } },
+        reviewer: { select: { id: true, ...USER_NAME_SELECT } },
+        reviewee: { select: { id: true, ...USER_NAME_SELECT } },
       },
       orderBy: { createdAt: 'desc' },
     })
@@ -137,7 +138,7 @@ export class ReviewsService {
       where: { id: userId, deletedAt: null },
       select: {
         id: true,
-        fullName: true,
+        ...USER_NAME_SELECT,
         roles: true,
         kycStatus: true,
         primaryBarangay: true,
@@ -165,7 +166,7 @@ export class ReviewsService {
         this.db.review.findMany({
           where: { revieweeId: userId },
           include: {
-            reviewer: { select: { id: true, fullName: true } },
+            reviewer: { select: { id: true, ...USER_NAME_SELECT } },
             task: { select: { id: true, title: true } },
           },
           orderBy: { createdAt: 'desc' },

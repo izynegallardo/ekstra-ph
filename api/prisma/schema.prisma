@@ -137,7 +137,10 @@ model Address {
 
 model User {
   id           String    @id @default(uuid())
-  fullName     String
+  firstName    String
+  middleName   String?
+  lastName     String
+  suffix       String?
   phone        String    @unique
   email        String?   @unique
   passwordHash String

@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config'
 import { ExtractJwt, Strategy } from 'passport-jwt'
 import type { Request } from 'express'
 import { ACCESS_TOKEN_COOKIE_NAME } from './auth.controller.js'
+import { USER_NAME_SELECT } from '../database/selects/user.select.js'
 
 function extractJwtFromCookie(request: Request): string | null {
   const token = request?.cookies?.[ACCESS_TOKEN_COOKIE_NAME]
@@ -32,7 +33,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       where: { id: payload.sub, deletedAt: null },
       select: {
         id: true,
-        fullName: true,
+        ...USER_NAME_SELECT,
         phone: true,
         email: true,
         roles: true,

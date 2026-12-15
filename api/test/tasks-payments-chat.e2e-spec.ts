@@ -91,14 +91,18 @@ describe('Tasks, Payments & Chat (e2e)', () => {
   }
 
   async function createUser(
-    fullName: string,
+    displayName: string,
     roles: ('CUSTOMER' | 'WORKER')[],
     options?: { activeRole?: 'CUSTOMER' | 'WORKER'; verifiedKyc?: boolean },
   ): Promise<TestUser> {
+    const [firstName, ...remainingNameParts] = displayName.trim().split(/\s+/)
+    const lastName = remainingNameParts.join(' ') || 'User'
+
     const registerResponse = await request(application.getHttpServer())
       .post('/api/auth')
       .send({
-        fullName,
+        firstName,
+        lastName,
         phone: generatePhoneNumber(),
         password: 'password123',
         barangay: 'Mojon',
@@ -395,7 +399,10 @@ describe('Tasks, Payments & Chat (e2e)', () => {
     expect(paymentResponse.body.checkoutUrl).toBeNull()
     expect(paymentResponse.body.workerPayout).toEqual({
       workerId: worker.id,
-      fullName: 'Direct QR Worker',
+      firstName: 'Direct',
+      middleName: null,
+      lastName: 'QR Worker',
+      suffix: null,
       qrCodeUrl: 'https://example.com/qr/worker-gcash-qr.png',
       payoutPhone: '09171234567',
     })

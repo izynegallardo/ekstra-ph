@@ -1,9 +1,16 @@
 import { Prisma } from '@prisma/client'
 import { ADDRESS_SELECT } from './address.select.js'
 
+export const USER_NAME_SELECT = {
+  firstName: true,
+  middleName: true,
+  lastName: true,
+  suffix: true,
+} satisfies Prisma.UserSelect
+
 export const USER_PROFILE_SELECT = {
   id: true,
-  fullName: true,
+  ...USER_NAME_SELECT,
   phone: true,
   email: true,
   roles: true,

@@ -8,6 +8,7 @@ import { ModuleRef } from '@nestjs/core'
 import { TaskStatus } from '@prisma/client'
 import { CreateChatDto } from './dto/create-chat.dto.js'
 import { DatabaseService } from '../database/database.service.js'
+import { USER_NAME_SELECT } from '../database/selects/user.select.js'
 import type { EventsGateway } from '../gateway/events.gateway.js'
 
 const CHAT_WRITABLE_TASK_STATUSES = new Set<TaskStatus>([
@@ -51,7 +52,7 @@ export class ChatService {
         taskId,
         senderId: userId,
       },
-      include: { sender: { select: { id: true, fullName: true } } },
+      include: { sender: { select: { id: true, ...USER_NAME_SELECT } } },
     })
 
     const eventsGateway = await this.getEventsGateway()
@@ -82,7 +83,7 @@ export class ChatService {
       },
       take: safeLimit,
       ...(cursor && { cursor: { id: cursor }, skip: 1 }),
-      include: { sender: { select: { id: true, fullName: true } } },
+      include: { sender: { select: { id: true, ...USER_NAME_SELECT } } },
     })
 
     return messages

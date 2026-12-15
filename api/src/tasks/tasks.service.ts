@@ -17,6 +17,7 @@ import {
   TaskStatus,
 } from '@prisma/client'
 import { DatabaseService } from '../database/database.service.js'
+import { USER_NAME_SELECT } from '../database/selects/user.select.js'
 import { CreateTaskDto, TaskAddressInputDto } from './dto/create-task.dto.js'
 import { TaskFeedQueryDto } from './dto/task-feed-query.dto.js'
 import {
@@ -77,7 +78,7 @@ const TASK_INCLUDE = {
   customer: {
     select: {
       id: true,
-      fullName: true,
+      ...USER_NAME_SELECT,
       ratingAvg: true,
       ratingCount: true,
       kycStatus: true,
@@ -86,7 +87,7 @@ const TASK_INCLUDE = {
   worker: {
     select: {
       id: true,
-      fullName: true,
+      ...USER_NAME_SELECT,
       ratingAvg: true,
       ratingCount: true,
       kycStatus: true,
@@ -356,7 +357,7 @@ export class TasksService {
             worker: {
               select: {
                 id: true,
-                fullName: true,
+                ...USER_NAME_SELECT,
                 ratingAvg: true,
                 ratingCount: true,
               },
@@ -929,7 +930,10 @@ export class TasksService {
       } | null
       worker?: {
         id: string
-        fullName: string
+        firstName: string
+        middleName: string | null
+        lastName: string
+        suffix: string | null
         ratingAvg: number
         ratingCount: number
         kycStatus: KycStatus
@@ -973,7 +977,10 @@ export class TasksService {
     const redactedWorker = withoutPin.worker
       ? {
           id: withoutPin.worker.id,
-          fullName: withoutPin.worker.fullName,
+          firstName: withoutPin.worker.firstName,
+          middleName: withoutPin.worker.middleName,
+          lastName: withoutPin.worker.lastName,
+          suffix: withoutPin.worker.suffix,
           ratingAvg: withoutPin.worker.ratingAvg,
           ratingCount: withoutPin.worker.ratingCount,
           kycStatus: withoutPin.worker.kycStatus,

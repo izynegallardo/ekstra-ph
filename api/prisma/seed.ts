@@ -68,7 +68,9 @@ async function main() {
         where: { phone: '09171112233' },
         update: {},
         create: {
-            fullName: 'Maria Clara Santos',
+            firstName: 'Maria',
+            middleName: 'Clara',
+            lastName: 'Santos',
             phone: '09171112233',
             email: 'maria.customer@gmail.com',
             passwordHash: demoPasswordHash,
@@ -86,7 +88,9 @@ async function main() {
         where: { phone: '09184445566' },
         update: {},
         create: {
-            fullName: 'Juan Dela Cruz',
+            firstName: 'Juan',
+            lastName: 'Dela Cruz',
+            suffix: 'Jr.',
             phone: '09184445566',
             email: 'juan.worker@gmail.com',
             passwordHash: demoPasswordHash,
@@ -107,7 +111,8 @@ async function main() {
         where: { phone: '09197778899' },
         update: {},
         create: {
-            fullName: 'Paolo Reyes',
+            firstName: 'Paolo',
+            lastName: 'Reyes',
             phone: '09197778899',
             email: 'paolo.demo@gmail.com',
             passwordHash: demoPasswordHash,

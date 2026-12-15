@@ -17,8 +17,23 @@ import { Role } from '@prisma/client'
 export class CreateAuthDto {
   @IsString()
   @IsNotEmpty()
-  @MaxLength(120)
-  fullName: string
+  @MaxLength(60)
+  firstName: string
+
+  @IsString()
+  @MaxLength(60)
+  @IsOptional()
+  middleName?: string
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  lastName: string
+
+  @IsString()
+  @MaxLength(20)
+  @IsOptional()
+  suffix?: string
 
   @IsString()
   @Matches(/^(\+63|0)9\d{9}$/, {

@@ -8,7 +8,10 @@ import { CreateAuthDto } from './dto/create-auth.dto.js'
 import { LoginAuthDto } from './dto/login-auth.dto.js'
 import { UpdateAuthDto } from './dto/update-auth.dto.js'
 import { DatabaseService } from '../database/database.service.js'
-import { USER_PROFILE_SELECT } from '../database/selects/user.select.js'
+import {
+  USER_NAME_SELECT,
+  USER_PROFILE_SELECT,
+} from '../database/selects/user.select.js'
 import { JwtService } from '@nestjs/jwt'
 import * as argon2 from 'argon2'
 
@@ -57,7 +60,10 @@ export class AuthService {
     try {
       user = await this.db.user.create({
         data: {
-          fullName: createAuthInput.fullName.trim(),
+          firstName: createAuthInput.firstName.trim(),
+          middleName: createAuthInput.middleName?.trim() || null,
+          lastName: createAuthInput.lastName.trim(),
+          suffix: createAuthInput.suffix?.trim() || null,
           phone: normalizedPhone,
           email: normalizedEmail,
           passwordHash,
@@ -80,7 +86,7 @@ export class AuthService {
         },
         select: {
           id: true,
-          fullName: true,
+          ...USER_NAME_SELECT,
           phone: true,
           email: true,
           roles: true,
