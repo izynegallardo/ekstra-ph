@@ -7,9 +7,9 @@ export default function AuthLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className='flex min-h-screen flex-col items-center justify-center bg-neutral-50 px-4 py-10'>
-      <div className='w-full max-w-md space-y-6'>
-        <div className='text-center'>
+    <div className='flex min-h-screen flex-col bg-neutral-50'>
+      <header className='sticky top-0 z-30 border-b border-neutral-200 bg-white/95 px-4 py-4 backdrop-blur'>
+        <div className='mx-auto max-w-md text-center'>
           <Link
             href='/'
             className='inline-block text-2xl font-bold tracking-tight text-emerald-700'
@@ -20,11 +20,13 @@ export default function AuthLayout({
             Extra hands when you need them. Extra income when you want it.
           </p>
         </div>
+      </header>
 
-        <div className='rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm'>
+      <main className='flex flex-1 items-center justify-center px-4 py-10'>
+        <div className='w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm'>
           {children}
         </div>
-      </div>
+      </main>
     </div>
   )
 }

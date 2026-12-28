@@ -9,10 +9,10 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <div className='space-y-5'>
+    <div className='space-y-6'>
       <div>
         <h1 className='text-xl font-semibold text-neutral-900'>Welcome back</h1>
-        <p className='mt-1 text-sm text-neutral-600'>
+        <p className='mt-1.5 text-sm text-neutral-600'>
           Sign in with your mobile number or email.
         </p>
       </div>

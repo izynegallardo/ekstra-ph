@@ -69,8 +69,8 @@ export default function LoginForm() {
   const isSubmitting = loginMutation.isPending || isRedirecting
 
   return (
-    <form onSubmit={handleSubmit} className='space-y-4' noValidate>
-      <div className='space-y-1.5'>
+    <form onSubmit={handleSubmit} className='flex flex-col gap-7' noValidate>
+      <div className='flex flex-col gap-2'>
         <Label htmlFor='identifier'>Mobile number or email</Label>
         <Input
           id='identifier'
@@ -84,7 +84,7 @@ export default function LoginForm() {
         />
       </div>
 
-      <div className='space-y-1.5'>
+      <div className='flex flex-col gap-2'>
         <Label htmlFor='password'>Password</Label>
         <Input
           id='password'
@@ -98,24 +98,26 @@ export default function LoginForm() {
         />
       </div>
 
-      <Button
-        type='submit'
-        size='lg'
-        disabled={isSubmitting}
-        className='w-full'
-      >
-        {isSubmitting ? 'Signing in...' : 'Sign in'}
-      </Button>
-
-      <p className='text-center text-sm text-muted-foreground'>
-        New to Ekstra?{' '}
-        <Link
-          href='/register'
-          className='font-semibold text-primary hover:underline'
+      <div className='flex flex-col gap-3'>
+        <Button
+          type='submit'
+          size='lg'
+          disabled={isSubmitting}
+          className='w-full'
         >
-          Create an account
-        </Link>
-      </p>
+          {isSubmitting ? 'Signing in...' : 'Sign in'}
+        </Button>
+
+        <p className='text-center text-sm text-muted-foreground'>
+          New to Ekstra?{' '}
+          <Link
+            href='/register'
+            className='font-semibold text-primary hover:underline'
+          >
+            Create an account
+          </Link>
+        </p>
+      </div>
     </form>
   )
 }
