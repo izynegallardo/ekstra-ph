@@ -30,7 +30,6 @@ export default function LoginForm() {
 
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [validationError, setValidationError] = useState<string | null>(null)
 
   const loginMutation = useMutation({
     mutationFn: loginAccount,
@@ -40,17 +39,21 @@ export default function LoginForm() {
       const destination = getSafeRedirectPath(searchParams.get('redirect'))
       router.replace(destination)
     },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Unable to sign in right now. Please try again.',
+      )
+    },
   })
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setValidationError(null)
 
     const trimmedIdentifier = identifier.trim()
     if (!trimmedIdentifier || !password) {
-      setValidationError(
-        'Please enter your mobile number or email and password.',
-      )
+      toast.error('Please enter your mobile number or email and password.')
       return
     }
 
@@ -60,25 +63,8 @@ export default function LoginForm() {
     })
   }
 
-  const errorMessage =
-    validationError ??
-    (loginMutation.error instanceof ApiError
-      ? loginMutation.error.message
-      : loginMutation.error
-        ? 'Unable to sign in right now. Please try again.'
-        : null)
-
   return (
     <form onSubmit={handleSubmit} className='space-y-4' noValidate>
-      {errorMessage ? (
-        <div
-          role='alert'
-          className='rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive'
-        >
-          {errorMessage}
-        </div>
-      ) : null}
-
       <div className='space-y-1.5'>
         <Label htmlFor='identifier'>Mobile number or email</Label>
         <Input

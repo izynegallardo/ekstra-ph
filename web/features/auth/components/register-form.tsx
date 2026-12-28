@@ -48,7 +48,6 @@ export default function RegisterForm() {
   const [selectedRoles, setSelectedRoles] = useState<SelfAssignableRole[]>([
     'CUSTOMER',
   ])
-  const [validationError, setValidationError] = useState<string | null>(null)
 
   const provincesQuery = useProvinces()
   const citiesQuery = useCitiesByProvince(selectedProvinceCode)
@@ -82,6 +81,13 @@ export default function RegisterForm() {
       toast.success('Account created! Welcome to Ekstra.')
       router.replace('/dashboard')
     },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Unable to create your account right now. Please try again.',
+      )
+    },
   })
 
   function toggleRole(role: SelfAssignableRole) {
@@ -97,7 +103,6 @@ export default function RegisterForm() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setValidationError(null)
 
     const trimmedFirstName = firstName.trim()
     const trimmedLastName = lastName.trim()
@@ -105,29 +110,29 @@ export default function RegisterForm() {
     const trimmedEmail = email.trim()
 
     if (!trimmedFirstName || !trimmedLastName) {
-      setValidationError('First name and last name are required.')
+      toast.error('First name and last name are required.')
       return
     }
 
     if (!PHILIPPINE_MOBILE_REGEX.test(trimmedPhone)) {
-      setValidationError(
+      toast.error(
         'Enter a valid Philippine mobile number (e.g. 09171234567 or +639171234567).',
       )
       return
     }
 
     if (password.length < 8) {
-      setValidationError('Password must be at least 8 characters long.')
+      toast.error('Password must be at least 8 characters long.')
       return
     }
 
     if (password !== confirmPassword) {
-      setValidationError('Passwords do not match.')
+      toast.error('Passwords do not match.')
       return
     }
 
     if (!selectedProvince || !selectedCity || !selectedBarangay) {
-      setValidationError(
+      toast.error(
         'Province, city or municipality, and barangay are required.',
       )
       return
@@ -149,14 +154,6 @@ export default function RegisterForm() {
 
     registerMutation.mutate(payload)
   }
-
-  const errorMessage =
-    validationError ??
-    (registerMutation.error instanceof ApiError
-      ? registerMutation.error.message
-      : registerMutation.error
-        ? 'Unable to create your account right now. Please try again.'
-        : null)
 
   const provincePlaceholder = provincesQuery.isLoading
     ? 'Loading provinces...'
@@ -182,15 +179,6 @@ export default function RegisterForm() {
 
   return (
     <form onSubmit={handleSubmit} className='space-y-4' noValidate>
-      {errorMessage ? (
-        <div
-          role='alert'
-          className='rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive'
-        >
-          {errorMessage}
-        </div>
-      ) : null}
-
       <fieldset className='space-y-2'>
         <legend className='text-sm font-medium text-foreground'>
           How will you use Ekstra?
@@ -201,11 +189,10 @@ export default function RegisterForm() {
             variant='outline'
             onClick={() => toggleRole('CUSTOMER')}
             aria-pressed={selectedRoles.includes('CUSTOMER')}
-            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${
-              selectedRoles.includes('CUSTOMER')
+            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${selectedRoles.includes('CUSTOMER')
                 ? 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
                 : 'text-foreground'
-            }`}
+              }`}
           >
             <span className='block text-sm font-semibold'>Customer</span>
             <span className='block text-xs font-normal text-muted-foreground'>
@@ -218,11 +205,10 @@ export default function RegisterForm() {
             variant='outline'
             onClick={() => toggleRole('WORKER')}
             aria-pressed={selectedRoles.includes('WORKER')}
-            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${
-              selectedRoles.includes('WORKER')
+            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${selectedRoles.includes('WORKER')
                 ? 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
                 : 'text-foreground'
-            }`}
+              }`}
           >
             <span className='block text-sm font-semibold'>Worker</span>
             <span className='block text-xs font-normal text-muted-foreground'>
