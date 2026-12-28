@@ -63,7 +63,7 @@ export default function SettingsView() {
         <CardContent>
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             onClick={handleLogout}
             disabled={isSigningOut}
           >
