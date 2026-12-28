@@ -4,14 +4,17 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
 } from 'react'
+import { usePathname } from 'next/navigation'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { findCurrentUser, logoutAccount } from '@/features/auth/api/auth.api'
 import type { AuthenticatedUser } from '@/features/auth/types/auth.types'
 import { ApiError } from '@/lib/api-client'
-import { useQueryClient } from '@tanstack/react-query'
+
+const AUTH_ROUTES = ['/login', '/register']
+const CURRENT_USER_QUERY_KEY = ['auth', 'me'] as const
 
 function isUnauthorizedError(error: unknown): boolean {
   return (
@@ -39,10 +42,20 @@ export default function AuthProvider({
 }: {
   children: React.ReactNode
 }) {
-  const [currentUser, setCurrentUser] = useState<AuthenticatedUser | null>(null)
+  const pathname = usePathname()
+  const isAuthRoute = AUTH_ROUTES.some((authRoute) =>
+    pathname.startsWith(authRoute),
+  )
+
   const [accessToken, setAccessToken] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
   const queryClient = useQueryClient()
+
+  const currentUserQuery = useQuery<AuthenticatedUser | null>({
+    queryKey: CURRENT_USER_QUERY_KEY,
+    queryFn: () => findCurrentUser(accessToken),
+    enabled: !isAuthRoute,
+    retry: false,
+  })
 
   const clearSession = useCallback(async () => {
     try {
@@ -51,8 +64,8 @@ export default function AuthProvider({
       // Ignore network errors on logout and always clear local session state
     } finally {
       setAccessToken(null)
-      setCurrentUser(null)
       queryClient.clear()
+      queryClient.setQueryData(CURRENT_USER_QUERY_KEY, null)
     }
   }, [queryClient])
 
@@ -62,8 +75,8 @@ export default function AuthProvider({
         authenticatedUser ?? (await findCurrentUser(nextAccessToken))
 
       queryClient.clear()
+      queryClient.setQueryData(CURRENT_USER_QUERY_KEY, resolvedUser)
       setAccessToken(nextAccessToken)
-      setCurrentUser(resolvedUser)
     },
     [queryClient],
   )
@@ -71,46 +84,26 @@ export default function AuthProvider({
   const refreshCurrentUser = useCallback(async () => {
     try {
       const fetchedUser = await findCurrentUser(accessToken)
-      setCurrentUser(fetchedUser)
+      queryClient.setQueryData(CURRENT_USER_QUERY_KEY, fetchedUser)
     } catch (error) {
       if (isUnauthorizedError(error)) {
         setAccessToken(null)
-        setCurrentUser(null)
         queryClient.clear()
+        queryClient.setQueryData(CURRENT_USER_QUERY_KEY, null)
       }
     }
   }, [accessToken, queryClient])
 
-  useEffect(() => {
-    let isMounted = true
-
-    async function hydrateSession() {
-      try {
-        const fetchedUser = await findCurrentUser()
-        if (isMounted) {
-          setCurrentUser(fetchedUser)
-        }
-      } catch (error) {
-        if (isUnauthorizedError(error) && isMounted) {
-          setAccessToken(null)
-          setCurrentUser(null)
-        }
-      } finally {
-        if (isMounted) setIsLoading(false)
-      }
-    }
-
-    void hydrateSession()
-
-    return () => {
-      isMounted = false
-    }
-  }, [])
+  const currentUser = currentUserQuery.data ?? null
+  const resolvedAccessToken = isUnauthorizedError(currentUserQuery.error)
+    ? null
+    : accessToken
+  const isLoading = !isAuthRoute && currentUserQuery.isPending
 
   const contextValue = useMemo<AuthContextValue>(
     () => ({
       currentUser,
-      accessToken,
+      accessToken: resolvedAccessToken,
       isLoading,
       setSession,
       refreshCurrentUser,
@@ -118,7 +111,7 @@ export default function AuthProvider({
     }),
     [
       currentUser,
-      accessToken,
+      resolvedAccessToken,
       isLoading,
       setSession,
       refreshCurrentUser,
