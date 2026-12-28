@@ -1,20 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { LogOut } from 'lucide-react'
+import { Settings } from 'lucide-react'
 import RoleSwitcher from '@/features/users/components/role-switcher'
 import { useAuth } from '@/providers/auth-provider'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 
 export default function AppHeader() {
-  const router = useRouter()
-  const { currentUser, clearSession } = useAuth()
-
-  async function handleLogout() {
-    await clearSession()
-    router.replace('/login')
-  }
+  const { currentUser } = useAuth()
 
   return (
     <header className="sticky top-0 z-30 border-b border-neutral-200 bg-white/95 backdrop-blur">
@@ -35,16 +28,14 @@ export default function AppHeader() {
             </span>
           ) : null}
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleLogout}
-            aria-label="Sign out"
+          <Link
+            href="/settings"
+            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+            aria-label="Settings"
           >
-            <LogOut className="h-4 w-4" />
-            <span className="ml-1.5 hidden sm:inline">Sign out</span>
-          </Button>
+            <Settings className="h-4 w-4" />
+            <span className="ml-1.5 hidden sm:inline">Settings</span>
+          </Link>
         </div>
       </div>
     </header>

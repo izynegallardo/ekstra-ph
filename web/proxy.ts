@@ -6,6 +6,7 @@ const PROTECTED_PATH_PREFIXES = [
   '/tasks',
   '/notifications',
   '/profile',
+  '/settings'
 ]
 
 const AUTH_PATHS = ['/login', '/register']
@@ -38,6 +39,7 @@ export const config = {
     '/tasks/:path*',
     '/notifications/:path*',
     '/profile/:path*',
+    '/settings/:path*',
     '/login',
     '/register',
   ],
