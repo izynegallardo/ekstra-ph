@@ -14,7 +14,7 @@ export default function AuthLayout({
             href='/'
             className='inline-block text-2xl font-bold tracking-tight text-emerald-700'
           >
-            EKSTRA
+            Ekstra
           </Link>
           <p className='mt-1 text-sm text-neutral-600'>
             Extra hands when you need them. Extra income when you want it.
