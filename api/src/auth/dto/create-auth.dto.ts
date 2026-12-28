@@ -7,6 +7,7 @@ import {
   MaxLength,
   IsIn,
   IsArray,
+  ArrayMaxSize,
   IsNumber,
   Min,
   Max,
@@ -84,6 +85,7 @@ export class CreateAuthDto {
   longitude?: number
 
   @IsArray()
+  @ArrayMaxSize(1)
   @IsIn([Role.CUSTOMER, Role.WORKER], { each: true })
   @IsOptional()
   roles?: Role[]

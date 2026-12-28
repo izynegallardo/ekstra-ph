@@ -45,9 +45,8 @@ export default function RegisterForm() {
   const [selectedProvinceCode, setSelectedProvinceCode] = useState('')
   const [selectedCityCode, setSelectedCityCode] = useState('')
   const [selectedBarangayCode, setSelectedBarangayCode] = useState('')
-  const [selectedRoles, setSelectedRoles] = useState<SelfAssignableRole[]>([
-    'CUSTOMER',
-  ])
+  const [selectedRole, setSelectedRole] =
+    useState<SelfAssignableRole>('CUSTOMER')
 
   const provincesQuery = useProvinces()
   const citiesQuery = useCitiesByProvince(selectedProvinceCode)
@@ -89,17 +88,6 @@ export default function RegisterForm() {
       )
     },
   })
-
-  function toggleRole(role: SelfAssignableRole) {
-    setSelectedRoles((previousRoles) => {
-      if (previousRoles.includes(role)) {
-        return previousRoles.length > 1
-          ? previousRoles.filter((existingRole) => existingRole !== role)
-          : previousRoles
-      }
-      return [...previousRoles, role]
-    })
-  }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -145,7 +133,7 @@ export default function RegisterForm() {
       password,
       barangay: selectedBarangay.name,
       city: selectedCity.name,
-      roles: selectedRoles,
+      roles: [selectedRole],
       ...(middleName.trim() ? { middleName: middleName.trim() } : {}),
       ...(suffix.trim() ? { suffix: suffix.trim() } : {}),
       ...(trimmedEmail ? { email: trimmedEmail } : {}),
@@ -179,7 +167,7 @@ export default function RegisterForm() {
 
   return (
     <form onSubmit={handleSubmit} className='space-y-4' noValidate>
-      <fieldset className='space-y-2'>
+      <fieldset className='space-y-2' role='radiogroup'>
         <legend className='text-sm font-medium text-foreground'>
           How will you use Ekstra?
         </legend>
@@ -187,9 +175,10 @@ export default function RegisterForm() {
           <Button
             type='button'
             variant='outline'
-            onClick={() => toggleRole('CUSTOMER')}
-            aria-pressed={selectedRoles.includes('CUSTOMER')}
-            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${selectedRoles.includes('CUSTOMER')
+            role='radio'
+            onClick={() => setSelectedRole('CUSTOMER')}
+            aria-checked={selectedRole === 'CUSTOMER'}
+            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${selectedRole === 'CUSTOMER'
                 ? 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
                 : 'text-foreground'
               }`}
@@ -203,9 +192,10 @@ export default function RegisterForm() {
           <Button
             type='button'
             variant='outline'
-            onClick={() => toggleRole('WORKER')}
-            aria-pressed={selectedRoles.includes('WORKER')}
-            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${selectedRoles.includes('WORKER')
+            role='radio'
+            onClick={() => setSelectedRole('WORKER')}
+            aria-checked={selectedRole === 'WORKER'}
+            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${selectedRole === 'WORKER'
                 ? 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
                 : 'text-foreground'
               }`}

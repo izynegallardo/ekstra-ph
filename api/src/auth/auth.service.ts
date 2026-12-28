@@ -53,7 +53,7 @@ export class AuthService {
         ),
       ),
     )
-    const roles = sanitizedRoles.length > 0 ? sanitizedRoles : [Role.CUSTOMER]
+    const roles = sanitizedRoles.length > 0 ? [sanitizedRoles[0]] : [Role.CUSTOMER]
     const activeRole = roles[0]
 
     let user
