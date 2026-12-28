@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useMutation } from '@tanstack/react-query'
@@ -30,6 +30,7 @@ export default function LoginForm() {
 
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [isRedirecting, startRedirectTransition] = useTransition()
 
   const loginMutation = useMutation({
     mutationFn: loginAccount,
@@ -37,7 +38,9 @@ export default function LoginForm() {
       await setSession(response.accessToken, response.user)
       toast.success('Welcome back to Ekstra!')
       const destination = getSafeRedirectPath(searchParams.get('redirect'))
-      router.replace(destination)
+      startRedirectTransition(() => {
+        router.replace(destination)
+      })
     },
     onError: (error) => {
       toast.error(
@@ -62,6 +65,8 @@ export default function LoginForm() {
       password,
     })
   }
+
+  const isSubmitting = loginMutation.isPending || isRedirecting
 
   return (
     <form onSubmit={handleSubmit} className='space-y-4' noValidate>
@@ -96,10 +101,10 @@ export default function LoginForm() {
       <Button
         type='submit'
         size='lg'
-        disabled={loginMutation.isPending}
+        disabled={isSubmitting}
         className='w-full'
       >
-        {loginMutation.isPending ? 'Signing in...' : 'Sign in'}
+        {isSubmitting ? 'Signing in...' : 'Sign in'}
       </Button>
 
       <p className='text-center text-sm text-muted-foreground'>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMutation } from '@tanstack/react-query'
@@ -47,6 +47,7 @@ export default function RegisterForm() {
   const [selectedBarangayCode, setSelectedBarangayCode] = useState('')
   const [selectedRole, setSelectedRole] =
     useState<SelfAssignableRole>('CUSTOMER')
+  const [isRedirecting, startRedirectTransition] = useTransition()
 
   const provincesQuery = useProvinces()
   const citiesQuery = useCitiesByProvince(selectedProvinceCode)
@@ -78,7 +79,9 @@ export default function RegisterForm() {
     onSuccess: async (response) => {
       await setSession(response.accessToken, response.user)
       toast.success('Account created! Welcome to Ekstra.')
-      router.replace('/dashboard')
+      startRedirectTransition(() => {
+        router.replace('/dashboard')
+      })
     },
     onError: (error) => {
       toast.error(
@@ -164,6 +167,8 @@ export default function RegisterForm() {
       : barangaysQuery.isError
         ? 'Unable to load barangays'
         : 'Select barangay'
+
+  const isSubmitting = registerMutation.isPending || isRedirecting
 
   return (
     <form onSubmit={handleSubmit} className='space-y-4' noValidate>
@@ -444,10 +449,10 @@ export default function RegisterForm() {
       <Button
         type='submit'
         size='lg'
-        disabled={registerMutation.isPending}
+        disabled={isSubmitting}
         className='w-full'
       >
-        {registerMutation.isPending ? 'Creating account...' : 'Create account'}
+        {isSubmitting ? 'Creating account...' : 'Create account'}
       </Button>
 
       <p className='text-center text-sm text-muted-foreground'>
