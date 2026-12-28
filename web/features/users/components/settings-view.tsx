@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
+import RoleSwitcher from '@/features/users/components/role-switcher'
 import { useAuth } from '@/providers/auth-provider'
 import { Button } from '@/components/ui/button'
 import {
@@ -51,6 +52,19 @@ export default function SettingsView() {
           Manage your account preferences and session.
         </p>
       </section>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Active Role</CardTitle>
+          <CardDescription>
+            Switch between <strong>Customer</strong> (Nagpapa-Ekstra) and{' '}
+            <strong>Worker</strong> (Ka-Ekstra) mode.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <RoleSwitcher />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

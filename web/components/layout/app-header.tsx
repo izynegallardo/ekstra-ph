@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { Settings } from 'lucide-react'
-import RoleSwitcher from '@/features/users/components/role-switcher'
 import { useAuth } from '@/providers/auth-provider'
 import { buttonVariants } from '@/components/ui/button'
 
@@ -20,8 +19,6 @@ export default function AppHeader() {
         </Link>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <RoleSwitcher />
-
           {currentUser ? (
             <span className="hidden text-sm font-medium text-neutral-700 sm:inline">
               {currentUser.firstName}
