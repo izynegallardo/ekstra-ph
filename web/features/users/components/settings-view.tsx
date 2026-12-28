@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 import RoleSwitcher from '@/features/users/components/role-switcher'
@@ -17,16 +17,13 @@ import {
 export default function SettingsView() {
   const router = useRouter()
   const { currentUser, isLoading, clearSession } = useAuth()
-  const [isSigningOut, setIsSigningOut] = useState(false)
+  const [isSigningOut, startSignOutTransition] = useTransition()
 
-  async function handleLogout() {
-    setIsSigningOut(true)
-    try {
+  function handleLogout() {
+    startSignOutTransition(async () => {
       await clearSession()
       router.replace('/login')
-    } finally {
-      setIsSigningOut(false)
-    }
+    })
   }
 
   if (isLoading) {
