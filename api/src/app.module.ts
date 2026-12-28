@@ -14,6 +14,7 @@ import { APP_GUARD } from '@nestjs/core'
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js'
 import { NotificationsModule } from './notifications/notifications.module.js'
 import { QueuesModule } from './queues/queues.module.js'
+import { LocationsModule } from './locations/locations.module.js'
 import { BullModule } from '@nestjs/bullmq'
 
 @Module({
@@ -47,6 +48,7 @@ import { BullModule } from '@nestjs/bullmq'
     }),
     NotificationsModule,
     QueuesModule,
+    LocationsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: JwtAuthGuard }],
