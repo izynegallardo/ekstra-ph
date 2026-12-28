@@ -1,15 +1,31 @@
 'use client'
 
-import React, { useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { createAccount } from '@/features/auth/api/auth.api'
 import type {
   CreateAccountPayload,
   SelfAssignableRole,
 } from '@/features/auth/types/auth.types'
 import { ApiError } from '@/lib/api-client'
+import {
+  useBarangaysByCity,
+  useCitiesByProvince,
+  useProvinces,
+} from '@/features/locations/hooks/use-locations'
 import { useAuth } from '@/providers/auth-provider'
 
 const PHILIPPINE_MOBILE_REGEX = /^(\+63|0)9\d{9}$/
@@ -26,18 +42,44 @@ export default function RegisterForm() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [barangay, setBarangay] = useState('')
-  const [city, setCity] = useState('')
-  const [province, setProvince] = useState('')
+  const [selectedProvinceCode, setSelectedProvinceCode] = useState('')
+  const [selectedCityCode, setSelectedCityCode] = useState('')
+  const [selectedBarangayCode, setSelectedBarangayCode] = useState('')
   const [selectedRoles, setSelectedRoles] = useState<SelfAssignableRole[]>([
     'CUSTOMER',
   ])
   const [validationError, setValidationError] = useState<string | null>(null)
 
+  const provincesQuery = useProvinces()
+  const citiesQuery = useCitiesByProvince(selectedProvinceCode)
+  const barangaysQuery = useBarangaysByCity(selectedCityCode)
+
+  const selectedProvince = provincesQuery.data?.find(
+    (province) => province.code === selectedProvinceCode,
+  )
+  const selectedCity = citiesQuery.data?.find(
+    (city) => city.code === selectedCityCode,
+  )
+  const selectedBarangay = barangaysQuery.data?.find(
+    (barangay) => barangay.code === selectedBarangayCode,
+  )
+
+  function handleProvinceChange(nextProvinceCode: string | null) {
+    setSelectedProvinceCode(nextProvinceCode ?? '')
+    setSelectedCityCode('')
+    setSelectedBarangayCode('')
+  }
+
+  function handleCityChange(nextCityCode: string | null) {
+    setSelectedCityCode(nextCityCode ?? '')
+    setSelectedBarangayCode('')
+  }
+
   const registerMutation = useMutation({
     mutationFn: createAccount,
     onSuccess: async (response) => {
       await setSession(response.accessToken, response.user)
+      toast.success('Account created! Welcome to Ekstra.')
       router.replace('/dashboard')
     },
   })
@@ -61,8 +103,6 @@ export default function RegisterForm() {
     const trimmedLastName = lastName.trim()
     const trimmedPhone = phone.trim()
     const trimmedEmail = email.trim()
-    const trimmedBarangay = barangay.trim()
-    const trimmedCity = city.trim()
 
     if (!trimmedFirstName || !trimmedLastName) {
       setValidationError('First name and last name are required.')
@@ -86,8 +126,10 @@ export default function RegisterForm() {
       return
     }
 
-    if (!trimmedBarangay || !trimmedCity) {
-      setValidationError('Barangay and city or municipality are required.')
+    if (!selectedProvince || !selectedCity || !selectedBarangay) {
+      setValidationError(
+        'Province, city or municipality, and barangay are required.',
+      )
       return
     }
 
@@ -96,13 +138,13 @@ export default function RegisterForm() {
       lastName: trimmedLastName,
       phone: trimmedPhone,
       password,
-      barangay: trimmedBarangay,
-      city: trimmedCity,
+      barangay: selectedBarangay.name,
+      city: selectedCity.name,
       roles: selectedRoles,
       ...(middleName.trim() ? { middleName: middleName.trim() } : {}),
       ...(suffix.trim() ? { suffix: suffix.trim() } : {}),
       ...(trimmedEmail ? { email: trimmedEmail } : {}),
-      ...(province.trim() ? { province: province.trim() } : {}),
+      ...(!selectedProvince.isNcr ? { province: selectedProvince.name } : {}),
     }
 
     registerMutation.mutate(payload)
@@ -116,291 +158,327 @@ export default function RegisterForm() {
         ? 'Unable to create your account right now. Please try again.'
         : null)
 
+  const provincePlaceholder = provincesQuery.isLoading
+    ? 'Loading provinces...'
+    : provincesQuery.isError
+      ? 'Unable to load provinces'
+      : 'Select province'
+
+  const cityPlaceholder = !selectedProvinceCode
+    ? 'Select province first'
+    : citiesQuery.isLoading
+      ? 'Loading cities...'
+      : citiesQuery.isError
+        ? 'Unable to load cities'
+        : 'Select city / municipality'
+
+  const barangayPlaceholder = !selectedCityCode
+    ? 'Select city first'
+    : barangaysQuery.isLoading
+      ? 'Loading barangays...'
+      : barangaysQuery.isError
+        ? 'Unable to load barangays'
+        : 'Select barangay'
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form onSubmit={handleSubmit} className='space-y-4' noValidate>
       {errorMessage ? (
         <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          role='alert'
+          className='rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive'
         >
           {errorMessage}
         </div>
       ) : null}
 
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-neutral-800">
+      <fieldset className='space-y-2'>
+        <legend className='text-sm font-medium text-foreground'>
           How will you use Ekstra?
         </legend>
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
+        <div className='grid grid-cols-2 gap-2.5'>
+          <Button
+            type='button'
+            variant='outline'
             onClick={() => toggleRole('CUSTOMER')}
             aria-pressed={selectedRoles.includes('CUSTOMER')}
-            className={`rounded-xl border px-3 py-2.5 text-left text-sm transition ${
+            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${
               selectedRoles.includes('CUSTOMER')
-                ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                : 'border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400'
+                ? 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
+                : 'text-foreground'
             }`}
           >
-            <span className="block font-semibold">Nagpapa-Ekstra</span>
-            <span className="block text-xs text-neutral-600">
-              Post tasks &amp; hire help
+            <span className='block text-sm font-semibold'>Customer</span>
+            <span className='block text-xs font-normal text-muted-foreground'>
+              Post tasks &amp; hire workers
             </span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            type='button'
+            variant='outline'
             onClick={() => toggleRole('WORKER')}
             aria-pressed={selectedRoles.includes('WORKER')}
-            className={`rounded-xl border px-3 py-2.5 text-left text-sm transition ${
+            className={`h-auto flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left ${
               selectedRoles.includes('WORKER')
-                ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                : 'border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400'
+                ? 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
+                : 'text-foreground'
             }`}
           >
-            <span className="block font-semibold">Ka-Ekstra</span>
-            <span className="block text-xs text-neutral-600">
+            <span className='block text-sm font-semibold'>Worker</span>
+            <span className='block text-xs font-normal text-muted-foreground'>
               Accept nearby jobs
             </span>
-          </button>
+          </Button>
         </div>
       </fieldset>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label
-            htmlFor="firstName"
-            className="block text-sm font-medium text-neutral-800"
-          >
-            First name *
-          </label>
-          <input
-            id="firstName"
-            name="firstName"
-            type="text"
-            autoComplete="given-name"
+      <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+        <div className='space-y-1.5'>
+          <Label htmlFor='firstName'>First name *</Label>
+          <Input
+            id='firstName'
+            name='firstName'
+            type='text'
+            autoComplete='given-name'
             required
             value={firstName}
             onChange={(event) => setFirstName(event.target.value)}
-            placeholder="Juan"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+            placeholder='Juan'
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="lastName"
-            className="block text-sm font-medium text-neutral-800"
-          >
-            Last name *
-          </label>
-          <input
-            id="lastName"
-            name="lastName"
-            type="text"
-            autoComplete="family-name"
+        <div className='space-y-1.5'>
+          <Label htmlFor='lastName'>Last name *</Label>
+          <Input
+            id='lastName'
+            name='lastName'
+            type='text'
+            autoComplete='family-name'
             required
             value={lastName}
             onChange={(event) => setLastName(event.target.value)}
-            placeholder="Dela Cruz"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+            placeholder='Dela Cruz'
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label
-            htmlFor="middleName"
-            className="block text-sm font-medium text-neutral-800"
-          >
-            Middle name
-          </label>
-          <input
-            id="middleName"
-            name="middleName"
-            type="text"
-            autoComplete="additional-name"
+      <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+        <div className='space-y-1.5'>
+          <Label htmlFor='middleName'>Middle name</Label>
+          <Input
+            id='middleName'
+            name='middleName'
+            type='text'
+            autoComplete='additional-name'
             value={middleName}
             onChange={(event) => setMiddleName(event.target.value)}
-            placeholder="Optional"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+            placeholder='Optional'
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="suffix"
-            className="block text-sm font-medium text-neutral-800"
-          >
-            Suffix
-          </label>
-          <input
-            id="suffix"
-            name="suffix"
-            type="text"
+        <div className='space-y-1.5'>
+          <Label htmlFor='suffix'>Suffix</Label>
+          <Input
+            id='suffix'
+            name='suffix'
+            type='text'
             value={suffix}
             onChange={(event) => setSuffix(event.target.value)}
-            placeholder="Jr., Sr., III"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+            placeholder='Jr., Sr., III'
           />
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="phone"
-          className="block text-sm font-medium text-neutral-800"
-        >
-          Philippine mobile number *
-        </label>
-        <input
-          id="phone"
-          name="phone"
-          type="tel"
-          autoComplete="tel"
+      <div className='space-y-1.5'>
+        <Label htmlFor='phone'>Philippine mobile number *</Label>
+        <Input
+          id='phone'
+          name='phone'
+          type='tel'
+          autoComplete='tel'
           required
           value={phone}
           onChange={(event) => setPhone(event.target.value)}
-          placeholder="09171234567"
-          className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+          placeholder='09171234567'
         />
       </div>
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="email"
-          className="block text-sm font-medium text-neutral-800"
-        >
-          Email address
-        </label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          autoComplete="email"
+      <div className='space-y-1.5'>
+        <Label htmlFor='email'>Email address</Label>
+        <Input
+          id='email'
+          name='email'
+          type='email'
+          autoComplete='email'
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          placeholder="Optional (e.g. juan@example.com)"
-          className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+          placeholder='Optional (e.g. juan@example.com)'
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label
-            htmlFor="barangay"
-            className="block text-sm font-medium text-neutral-800"
-          >
-            Barangay *
-          </label>
-          <input
-            id="barangay"
-            name="barangay"
-            type="text"
-            required
-            value={barangay}
-            onChange={(event) => setBarangay(event.target.value)}
-            placeholder="Barangay Poblacion"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <label
-            htmlFor="city"
-            className="block text-sm font-medium text-neutral-800"
-          >
-            City / Municipality *
-          </label>
-          <input
-            id="city"
-            name="city"
-            type="text"
-            required
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-            placeholder="Malolos"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-          />
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <label
-          htmlFor="province"
-          className="block text-sm font-medium text-neutral-800"
+      <div className='space-y-1.5'>
+        <Label htmlFor='province'>Province *</Label>
+        <Select
+          value={selectedProvinceCode}
+          onValueChange={handleProvinceChange}
+          disabled={provincesQuery.isLoading || provincesQuery.isError}
+          required
         >
-          Province
-        </label>
-        <input
-          id="province"
-          name="province"
-          type="text"
-          value={province}
-          onChange={(event) => setProvince(event.target.value)}
-          placeholder="Optional (e.g. Bulacan)"
-          className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-        />
+          <SelectTrigger id='province' className='w-full'>
+            <SelectValue placeholder={provincePlaceholder}>
+              {selectedProvince?.name ?? provincePlaceholder}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {provincesQuery.data?.map((provinceOption) => (
+              <SelectItem key={provinceOption.code} value={provinceOption.code}>
+                {provinceOption.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {provincesQuery.isError ? (
+          <Button
+            type='button'
+            variant='link'
+            size='xs'
+            onClick={() => provincesQuery.refetch()}
+            className='h-auto p-0'
+          >
+            Retry loading provinces
+          </Button>
+        ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label
-            htmlFor="password"
-            className="block text-sm font-medium text-neutral-800"
+      <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+        <div className='space-y-1.5'>
+          <Label htmlFor='city'>City / Municipality *</Label>
+          <Select
+            value={selectedCityCode}
+            onValueChange={handleCityChange}
+            disabled={
+              !selectedProvinceCode ||
+              citiesQuery.isLoading ||
+              citiesQuery.isError
+            }
+            required
           >
-            Password *
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
+            <SelectTrigger id='city' className='w-full'>
+              <SelectValue placeholder={cityPlaceholder}>
+                {selectedCity?.name ?? cityPlaceholder}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {citiesQuery.data?.map((cityOption) => (
+                <SelectItem key={cityOption.code} value={cityOption.code}>
+                  {cityOption.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {citiesQuery.isError ? (
+            <Button
+              type='button'
+              variant='link'
+              size='xs'
+              onClick={() => citiesQuery.refetch()}
+              className='h-auto p-0'
+            >
+              Retry loading cities
+            </Button>
+          ) : null}
+        </div>
+
+        <div className='space-y-1.5'>
+          <Label htmlFor='barangay'>Barangay *</Label>
+          <Select
+            value={selectedBarangayCode}
+            onValueChange={(nextBarangayCode) =>
+              setSelectedBarangayCode(nextBarangayCode ?? '')
+            }
+            disabled={
+              !selectedCityCode ||
+              barangaysQuery.isLoading ||
+              barangaysQuery.isError
+            }
+            required
+          >
+            <SelectTrigger id='barangay' className='w-full'>
+              <SelectValue placeholder={barangayPlaceholder}>
+                {selectedBarangay?.name ?? barangayPlaceholder}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {barangaysQuery.data?.map((barangayOption) => (
+                <SelectItem
+                  key={barangayOption.code}
+                  value={barangayOption.code}
+                >
+                  {barangayOption.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {barangaysQuery.isError ? (
+            <Button
+              type='button'
+              variant='link'
+              size='xs'
+              onClick={() => barangaysQuery.refetch()}
+              className='h-auto p-0'
+            >
+              Retry loading barangays
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+        <div className='space-y-1.5'>
+          <Label htmlFor='password'>Password *</Label>
+          <Input
+            id='password'
+            name='password'
+            type='password'
+            autoComplete='new-password'
             required
             minLength={8}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="At least 8 characters"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+            placeholder='At least 8 characters'
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="confirmPassword"
-            className="block text-sm font-medium text-neutral-800"
-          >
-            Confirm password *
-          </label>
-          <input
-            id="confirmPassword"
-            name="confirmPassword"
-            type="password"
-            autoComplete="new-password"
+        <div className='space-y-1.5'>
+          <Label htmlFor='confirmPassword'>Confirm password *</Label>
+          <Input
+            id='confirmPassword'
+            name='confirmPassword'
+            type='password'
+            autoComplete='new-password'
             required
             minLength={8}
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
-            placeholder="Re-enter password"
-            className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+            placeholder='Re-enter password'
           />
         </div>
       </div>
 
-      <button
-        type="submit"
+      <Button
+        type='submit'
+        size='lg'
         disabled={registerMutation.isPending}
-        className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+        className='w-full'
       >
         {registerMutation.isPending ? 'Creating account...' : 'Create account'}
-      </button>
+      </Button>
 
-      <p className="text-center text-sm text-neutral-600">
+      <p className='text-center text-sm text-muted-foreground'>
         Already have an account?{' '}
         <Link
-          href="/login"
-          className="font-semibold text-emerald-700 hover:underline"
+          href='/login'
+          className='font-semibold text-primary hover:underline'
         >
           Sign in
         </Link>

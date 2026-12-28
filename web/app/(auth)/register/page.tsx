@@ -4,18 +4,17 @@ import RegisterForm from '@/features/auth/components/register-form'
 
 export const metadata: Metadata = {
   title: 'Create account | Ekstra',
-  description:
-    'Join Ekstra as a Nagpapa-Ekstra or Ka-Ekstra in your barangay.',
+  description: 'Join Ekstra as a Nagpapa-Ekstra or Ka-Ekstra in your barangay.',
 }
 
 export default function RegisterPage() {
   return (
-    <div className="space-y-5">
+    <div className='space-y-5'>
       <div>
-        <h1 className="text-xl font-semibold text-neutral-900">
+        <h1 className='text-xl font-semibold text-neutral-900'>
           Create your account
         </h1>
-        <p className="mt-1 text-sm text-neutral-600">
+        <p className='mt-1 text-sm text-neutral-600'>
           Connect with neighbors in your barangay in minutes.
         </p>
       </div>
