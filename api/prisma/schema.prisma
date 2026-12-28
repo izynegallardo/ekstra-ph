@@ -316,3 +316,39 @@ model Notification {
   @@index([userId, read])
   @@map("notifications")
 }
+
+// ─── PSGC Location Lookup Tables ─────────────────────────────────────────────
+
+model PsgcProvince {
+  code       String     @id
+  name       String
+  regionCode String
+  isNcr      Boolean    @default(false)
+  cities     PsgcCity[]
+
+  @@index([name])
+  @@map("psgc_provinces")
+}
+
+model PsgcCity {
+  code           String         @id
+  name           String
+  provinceCode   String
+  province       PsgcProvince   @relation(fields: [provinceCode], references: [code], onDelete: Cascade)
+  isCity         Boolean        @default(false)
+  isMunicipality Boolean        @default(false)
+  barangays      PsgcBarangay[]
+
+  @@index([provinceCode, name])
+  @@map("psgc_cities")
+}
+
+model PsgcBarangay {
+  code     String   @id
+  name     String
+  cityCode String
+  city     PsgcCity @relation(fields: [cityCode], references: [code], onDelete: Cascade)
+
+  @@index([cityCode, name])
+  @@map("psgc_barangays")
+}
