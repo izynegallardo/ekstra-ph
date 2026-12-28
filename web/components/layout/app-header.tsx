@@ -31,7 +31,7 @@ export default function AppHeader() {
             aria-label="Settings"
           >
             <Settings className="h-4 w-4" />
-            <span className="ml-1.5 hidden sm:inline">Settings</span>
+            <span className="sr-only">Settings</span>
           </Link>
         </div>
       </div>

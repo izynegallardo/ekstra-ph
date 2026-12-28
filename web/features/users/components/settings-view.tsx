@@ -57,8 +57,7 @@ export default function SettingsView() {
         <CardHeader>
           <CardTitle className="text-base">Active Role</CardTitle>
           <CardDescription>
-            Switch between <strong>Customer</strong> (Nagpapa-Ekstra) and{' '}
-            <strong>Worker</strong> (Ka-Ekstra) mode.
+            Switch between <strong>Customer</strong> and{' '} <strong>Worker</strong> account.
           </CardDescription>
         </CardHeader>
         <CardContent>
