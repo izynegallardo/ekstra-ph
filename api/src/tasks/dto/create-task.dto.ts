@@ -1,7 +1,10 @@
+import { AddressType } from '@prisma/client'
 import { Type } from 'class-transformer'
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
+  IsEnum,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -53,6 +56,14 @@ export class TaskAddressInputDto {
   @Min(-180)
   @Max(180)
   longitude: number
+
+  @IsBoolean()
+  @IsOptional()
+  saveToFavorites?: boolean
+
+  @IsEnum(AddressType)
+  @IsOptional()
+  type?: AddressType
 }
 
 export class CreateTaskDto {

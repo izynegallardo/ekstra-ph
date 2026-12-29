@@ -105,7 +105,7 @@ export class TasksService {
     private readonly db: DatabaseService,
     private readonly eventsGateway: EventsGateway,
     private readonly queueService: QueuesService,
-  ) {}
+  ) { }
 
   async create(customerId: string, createTaskInput: CreateTaskDto) {
     const customer = await this.db.user.findFirst({
@@ -192,12 +192,38 @@ export class TasksService {
       const pickupAddressId =
         createTaskInput.pickupAddressId || createTaskInput.pickupAddress
           ? await this.resolveAddressId(
-              transaction,
-              customerId,
-              createTaskInput.pickupAddressId,
-              createTaskInput.pickupAddress,
-            )
+            transaction,
+            customerId,
+            createTaskInput.pickupAddressId,
+            createTaskInput.pickupAddress,
+          )
           : undefined
+
+      if (pickupAddressId) {
+        if (pickupAddressId === addressId) throw new BadRequestException('Pickup and dropoff cannot be the same address')
+
+        const [dropoffAddress, pickupAddress] = await Promise.all([
+          transaction.address.findUnique({
+            where: { id: addressId },
+            select: { latitude: true, longitude: true },
+          }),
+          transaction.address.findUnique({
+            where: { id: pickupAddressId },
+            select: { latitude: true, longitude: true },
+          }),
+        ])
+
+        if (
+          dropoffAddress?.latitude != null &&
+          dropoffAddress?.longitude != null &&
+          pickupAddress?.latitude != null &&
+          pickupAddress?.longitude != null &&
+          Math.abs(dropoffAddress.latitude - pickupAddress.latitude) < 0.00001 &&
+          Math.abs(dropoffAddress.longitude - pickupAddress.longitude) < 0.00001
+        ) {
+          throw new BadRequestException('Pickup and dropoff cannot be at the exact same coordinates')
+        }
+      }
 
       return transaction.task.create({
         data: {
@@ -228,12 +254,7 @@ export class TasksService {
       )
     }
 
-    if (created.expiresAt)
-      await this.queueService.createTaskExpirationJob(
-        created.id,
-        created.expiresAt,
-      )
-
+    if (created.expiresAt) await this.queueService.createTaskExpirationJob(created.id, created.expiresAt)
     return created
   }
 
@@ -332,11 +353,11 @@ export class TasksService {
         ...(query.categoryId && { categoryId: query.categoryId }),
         ...(query.city || query.barangay
           ? {
-              address: {
-                ...(query.city && { city: query.city }),
-                ...(query.barangay && { barangay: query.barangay }),
-              },
-            }
+            address: {
+              ...(query.city && { city: query.city }),
+              ...(query.barangay && { barangay: query.barangay }),
+            },
+          }
           : {}),
       },
       include: TASK_INCLUDE,
@@ -383,11 +404,11 @@ export class TasksService {
       isCustomer || isAdmin
         ? task
         : {
-            ...task,
-            applications: task.applications.filter(
-              (application) => application.workerId === viewerId,
-            ),
-          }
+          ...task,
+          applications: task.applications.filter(
+            (application) => application.workerId === viewerId,
+          ),
+        }
 
     if (isCustomer || isAdmin) {
       return filteredTask
@@ -421,9 +442,7 @@ export class TasksService {
       ESCROW_METHOD_SET.has(effectivePaymentMethod) &&
       task.payment?.escrowStatus !== EscrowStatus.HELD
     ) {
-      throw new BadRequestException(
-        'Escrow payment must be HELD before workers can apply to this task',
-      )
+      throw new BadRequestException('Escrow payment must be HELD before workers can apply to this task')
     }
 
     const worker = await this.db.user.findFirst({
@@ -503,9 +522,7 @@ export class TasksService {
         ESCROW_METHOD_SET.has(effectivePaymentMethod) &&
         task.payment?.escrowStatus !== EscrowStatus.HELD
       ) {
-        throw new BadRequestException(
-          'Escrow payment must be HELD before a worker can accept this task',
-        )
+        throw new BadRequestException('Escrow payment must be HELD before a worker can accept this task')
       }
 
       let assignedWorkerId = actorId
@@ -661,27 +678,19 @@ export class TasksService {
 
     const allowed = ALLOWED_TRANSITIONS[task.status]
     if (!allowed.includes(transitionInput.status)) {
-      throw new BadRequestException(
-        `Cannot transition from ${task.status} to ${transitionInput.status}`,
-      )
+      throw new BadRequestException(`Cannot transition from ${task.status} to ${transitionInput.status}`)
     }
 
     if (WORKER_ONLY_STATUSES.has(transitionInput.status) && !isWorker) {
-      throw new ForbiddenException(
-        `Only worker can mark ${transitionInput.status}`,
-      )
+      throw new ForbiddenException(`Only worker can mark ${transitionInput.status}`)
     }
 
     const isPabiliTask = task.category.slug.toUpperCase() === 'PABILI'
     if (isPabiliTask && transitionInput.status === TaskStatus.IN_PROGRESS) {
-      throw new BadRequestException(
-        'Pabili tasks must follow PURCHASING -> IN_TRANSIT -> ARRIVED',
-      )
+      throw new BadRequestException('Pabili tasks must follow PURCHASING -> IN_TRANSIT -> ARRIVED')
     }
     if (!isPabiliTask && transitionInput.status === TaskStatus.PURCHASING) {
-      throw new BadRequestException(
-        'PURCHASING status is only valid for Pabili tasks',
-      )
+      throw new BadRequestException('PURCHASING status is only valid for Pabili tasks')
     }
 
     if (
@@ -689,9 +698,7 @@ export class TasksService {
       transitionInput.status === TaskStatus.CANCELLED &&
       (task.purchasedAt || task.receiptUrl)
     ) {
-      throw new BadRequestException(
-        'Cannot cancel after items have been purchased; open a dispute instead',
-      )
+      throw new BadRequestException('Cannot cancel after items have been purchased; open a dispute instead')
     }
 
     const data: Prisma.TaskUpdateManyMutationInput = {
@@ -711,9 +718,7 @@ export class TasksService {
           transitionInput.latitude === undefined ||
           transitionInput.longitude === undefined
         ) {
-          throw new BadRequestException(
-            'Worker latitude and longitude are required to mark ARRIVED',
-          )
+          throw new BadRequestException('Worker latitude and longitude are required to mark ARRIVED')
         }
         const distanceMeters = this.calculateDistanceMeters(
           transitionInput.latitude,
@@ -722,9 +727,7 @@ export class TasksService {
           task.address.longitude,
         )
         if (distanceMeters > ARRIVAL_GEOFENCE_METERS) {
-          throw new BadRequestException(
-            `You must be within ${ARRIVAL_GEOFENCE_METERS}m of the dropoff address to mark ARRIVED`,
-          )
+          throw new BadRequestException(`You must be within ${ARRIVAL_GEOFENCE_METERS}m of the dropoff address to mark ARRIVED`)
         }
       }
       data.arrivedAt = new Date()
@@ -734,9 +737,7 @@ export class TasksService {
       if (isWorker && !isAdmin) {
         const attempts = this.failedPinAttempts.get(taskId) ?? 0
         if (attempts >= MAX_HANDOFF_PIN_ATTEMPTS) {
-          throw new ForbiddenException(
-            'Too many invalid handoff PIN attempts; customer must confirm completion',
-          )
+          throw new ForbiddenException('Too many invalid handoff PIN attempts; customer must confirm completion')
         }
         if (
           !transitionInput.handoffPin ||
@@ -761,9 +762,7 @@ export class TasksService {
         !task.arrivedAt ||
         Date.now() - task.arrivedAt.getTime() < 10 * 60_000
       ) {
-        throw new BadRequestException(
-          'Must wait at least 10 minutes after ARRIVED',
-        )
+        throw new BadRequestException('Must wait at least 10 minutes after ARRIVED')
       }
       if (!transitionInput.failureProofUrl) {
         throw new BadRequestException('failureProofUrl is required for NO_SHOW')
@@ -798,10 +797,7 @@ export class TasksService {
         data,
       })
 
-      if (result.count === 0)
-        throw new ConflictException(
-          'Task status changed concurrently; please refresh and retry',
-        )
+      if (result.count === 0) throw new ConflictException('Task status changed concurrently; please refresh and retry')
 
       // Keep escrow ledger synchronized on cancellation / dispute
       if (task.payment && task.payment.escrowStatus === EscrowStatus.HELD) {
@@ -850,14 +846,14 @@ export class TasksService {
       const existing = await transaction.address.findFirst({
         where: { id: addressId, userId },
       })
-      if (!existing)
-        throw new NotFoundException(`Address ${addressId} not found`)
+      if (!existing) throw new NotFoundException(`Address ${addressId} not found`)
       return existing.id
     }
     const created = await transaction.address.create({
       data: {
-        userId: null, // ad-hoc task/store location
+        userId: inline!.saveToFavorites ? userId : null,
         label: inline!.label,
+        ...(inline!.type ? { type: inline!.type } : {}),
         house_number: inline!.house_number,
         street: inline!.street,
         barangay: inline!.barangay,
@@ -874,9 +870,7 @@ export class TasksService {
   private comparePinsConstantTime(providedPin: string, actualPin: string) {
     const providedBuffer = Buffer.from(providedPin, 'utf8')
     const actualBuffer = Buffer.from(actualPin, 'utf8')
-    if (providedBuffer.length !== actualBuffer.length) {
-      return false
-    }
+    if (providedBuffer.length !== actualBuffer.length) return false
     return timingSafeEqual(providedBuffer, actualBuffer)
   }
 
@@ -893,8 +887,8 @@ export class TasksService {
     const haversine =
       Math.sin(deltaLat / 2) ** 2 +
       Math.cos(toRadians(lat1)) *
-        Math.cos(toRadians(lat2)) *
-        Math.sin(deltaLon / 2) ** 2
+      Math.cos(toRadians(lat2)) *
+      Math.sin(deltaLon / 2) ** 2
     return (
       2 *
       earthRadiusMeters *
@@ -947,44 +941,44 @@ export class TasksService {
     const redactAddress = (
       address:
         | {
-            barangay: string
-            city: string
-            province?: string | null
-            region?: string | null
-            latitude?: number | null
-            longitude?: number | null
-          }
+          barangay: string
+          city: string
+          province?: string | null
+          region?: string | null
+          latitude?: number | null
+          longitude?: number | null
+        }
         | null
         | undefined,
     ) =>
       address
         ? {
-            barangay: address.barangay,
-            city: address.city,
-            province: address.province ?? null,
-            region: address.region ?? null,
-            latitude:
-              address.latitude !== null && address.latitude !== undefined
-                ? Number(address.latitude.toFixed(3))
-                : null,
-            longitude:
-              address.longitude !== null && address.longitude !== undefined
-                ? Number(address.longitude.toFixed(3))
-                : null,
-          }
+          barangay: address.barangay,
+          city: address.city,
+          province: address.province ?? null,
+          region: address.region ?? null,
+          latitude:
+            address.latitude !== null && address.latitude !== undefined
+              ? Number(address.latitude.toFixed(3))
+              : null,
+          longitude:
+            address.longitude !== null && address.longitude !== undefined
+              ? Number(address.longitude.toFixed(3))
+              : null,
+        }
         : null
 
     const redactedWorker = withoutPin.worker
       ? {
-          id: withoutPin.worker.id,
-          firstName: withoutPin.worker.firstName,
-          middleName: withoutPin.worker.middleName,
-          lastName: withoutPin.worker.lastName,
-          suffix: withoutPin.worker.suffix,
-          ratingAvg: withoutPin.worker.ratingAvg,
-          ratingCount: withoutPin.worker.ratingCount,
-          kycStatus: withoutPin.worker.kycStatus,
-        }
+        id: withoutPin.worker.id,
+        firstName: withoutPin.worker.firstName,
+        middleName: withoutPin.worker.middleName,
+        lastName: withoutPin.worker.lastName,
+        suffix: withoutPin.worker.suffix,
+        ratingAvg: withoutPin.worker.ratingAvg,
+        ratingCount: withoutPin.worker.ratingCount,
+        kycStatus: withoutPin.worker.kycStatus,
+      }
       : null
 
     return {
