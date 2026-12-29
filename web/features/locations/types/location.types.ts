@@ -18,3 +18,9 @@ export interface BarangayOption {
   name: string
   cityCode: string
 }
+
+export interface ApproximateLocationCoordinates {
+  latitude: number
+  longitude: number
+  city?: string
+}

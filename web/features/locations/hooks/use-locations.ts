@@ -2,8 +2,10 @@
 
 import { useQuery } from '@tanstack/react-query'
 import {
+  findApproximateIpLocation,
   findBarangaysByCity,
   findCitiesByProvince,
+  findGeocodeCoordinates,
   findProvinces,
 } from '../api/locations.api'
 
@@ -32,5 +34,27 @@ export function useBarangaysByCity(cityCode: string) {
     queryFn: () => findBarangaysByCity(cityCode),
     enabled: cityCode.length > 0,
     staleTime: ONE_DAY_IN_MILLISECONDS,
+  })
+}
+
+export function useApproximateIpLocation(enabled = true) {
+  return useQuery({
+    queryKey: ['locations', 'approximate-ip'],
+    queryFn: findApproximateIpLocation,
+    enabled,
+    staleTime: Infinity,
+    gcTime: ONE_DAY_IN_MILLISECONDS,
+    retry: false,
+  })
+}
+
+export function useGeocodeLocation(query: string) {
+  const normalizedQuery = query.trim()
+  return useQuery({
+    queryKey: ['locations', 'geocode', normalizedQuery],
+    queryFn: () => findGeocodeCoordinates(normalizedQuery),
+    enabled: normalizedQuery.length > 0,
+    staleTime: ONE_DAY_IN_MILLISECONDS,
+    retry: false,
   })
 }
